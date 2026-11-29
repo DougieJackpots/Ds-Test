@@ -44,6 +44,9 @@ static bool storage_available;
 static unsigned save_notice_until;
 static const char *save_notice;
 static volatile unsigned clock_ticks;
+static bool at_title = true;
+static bool title_help;
+static bool has_checkpoint;
 
 static void clock_tick(void)
 {
@@ -161,7 +164,23 @@ static void fishing_ui(const Game *g)
     switch (g->mode) {
     case READY:
         title_label(15,70,"Cast a line",INK);
-        mark(199,66,FISH_MARK,3,MINT);
+        button(108,83,31,23,"<",GOLD);
+        button(142,83,31,23,"^",GOLD);
+        button(176,83,31,23,"v",GOLD);
+        button(210,83,31,23,">",GOLD);
+        if (game_hotspot(g->location,game_aim_x(g))) {
+            hint = "Fish here! Cast into the patch.";
+            color = GOLD;
+        } else {
+            hint = "Look for dark blue water.";
+        }
+        break;
+    case CASTING:
+        title_label(15,70,"Casting",INK);
+        mark(199,66,ROD_MARK,3,GOLD);
+        hint = "Your bobber is in the air.";
+        action = "CASTING...";
+        color = MUTED;
         break;
     case WAITING:
         title_label(15,70,"Waiting",INK);
@@ -278,10 +297,30 @@ static void market_ui(const Game *g)
     button(101,166,147,20,"NEXT DAY  [START]",GOLD);
 }
 
-static void draw_ui(const Game *g)
+static void title_ui(void)
+{
+    frame(8,8,240,96,PANEL);
+    rivet(12,12);
+    rivet(241,12);
+    if (title_help) {
+        title_label(24,20,"How to fish",INK);
+        label(22,45,"Look with D-pad or touch arrows.",1,INK);
+        label(22,58,"Cast into dark blue water.",1,INK);
+        label(22,71,"Tap again when a fish bites.",1,INK);
+        label(22,84,"Hold to reel. Release for slack.",1,MINT);
+        button(8,113,240,32,"BACK  [B]",GOLD);
+    } else {
+        title_label(25,26,"Moonline",GOLD);
+        mark(188,20,FISH_MARK,4,MINT);
+        label(25,59,"A NINTENDO DS FISHING GAME",1,INK);
+        button(8,113,240,32,has_checkpoint ? "CONTINUE  [START]" : "START FISHING  [START]",GOLD);
+        button(8,151,240,32,"HOW TO FISH",MINT);
+    }
+}
+
+static void active_ui(const Game *g)
 {
     char text[44];
-    wood(0,0,256,192,oak);
     frame(4,2,248,37,PANEL);
     rivet(7,5);
     rivet(246,5);
@@ -306,6 +345,13 @@ static void draw_ui(const Game *g)
     case TRAVEL: travel_ui(g); break;
     default: fishing_ui(g); break;
     }
+}
+
+static void draw_ui(const Game *g)
+{
+    wood(0,0,256,192,oak);
+    if (at_title) title_ui();
+    else active_ui(g);
     DC_FlushRange(canvas,sizeof(canvas));
     dmaCopyHalfWords(3,canvas,bottom,sizeof(canvas));
 }
@@ -313,8 +359,9 @@ static void draw_ui(const Game *g)
 static void update(Game *g, unsigned elapsed)
 {
     static bool reel_touch;
+    static int aim_touch, tilt_touch;
     scanKeys();
-    if (game_clock(g,elapsed)) {
+    if (!at_title && game_clock(g,elapsed)) {
         reel_touch = false;
         return;
     }
@@ -324,10 +371,48 @@ static void update(Game *g, unsigned elapsed)
     if (tap) {
         touchRead(&t);
         reel_touch = t.px >= 8 && t.px < 248 && t.py >= 134 && t.py < 163;
+        aim_touch = tilt_touch = 0;
+        if (g->mode == READY && t.py >= 83 && t.py < 106) {
+            if (t.px >= 108 && t.px < 139) aim_touch = -1;
+            if (t.px >= 142 && t.px < 173) tilt_touch = 1;
+            if (t.px >= 176 && t.px < 207) tilt_touch = -1;
+            if (t.px >= 210 && t.px < 241) aim_touch = 1;
+        }
     }
-    if (!(held & KEY_TOUCH)) reel_touch = false;
+    if (at_title) {
+        if (title_help) {
+            if ((down & (KEY_B | KEY_A)) || (tap && t.py >= 113 && t.py < 145))
+                title_help = false;
+        } else if (tap && t.py >= 151 && t.py < 183) {
+            title_help = true;
+        } else if ((down & (KEY_START | KEY_A)) || (tap && t.py >= 113 && t.py < 145)) {
+            at_title = false;
+            reel_touch = false;
+            aim_touch = tilt_touch = 0;
+        }
+        ++g->tick;
+        return;
+    }
+    if (!(held & KEY_TOUCH)) {
+        reel_touch = false;
+        aim_touch = tilt_touch = 0;
+    }
     bool press = (down & KEY_A) || (tap && reel_touch);
     bool hold = (held & KEY_A) || reel_touch;
+    if (g->mode <= RESULT && g->mode != CASTING) {
+        int direction = (held & KEY_RIGHT) != 0;
+        direction -= (held & KEY_LEFT) != 0;
+        if (!direction) direction = aim_touch;
+        if ((direction < 0 && g->aim > -AIM_LIMIT) ||
+            (direction > 0 && g->aim < AIM_LIMIT))
+            g->aim += direction;
+        int vertical = (held & KEY_UP) != 0;
+        vertical -= (held & KEY_DOWN) != 0;
+        if (!vertical) vertical = tilt_touch;
+        if ((vertical < 0 && g->tilt > -TILT_LIMIT) ||
+            (vertical > 0 && g->tilt < TILT_LIMIT))
+            g->tilt += vertical;
+    }
     switch (g->mode) {
     case READY:
         if (down & KEY_START || (tap && t.py >= 167 && t.px >= 170))
@@ -391,9 +476,10 @@ int main(void)
     vramSetBankC(VRAM_C_SUB_BG);
     int bg = bgInitSub(3,BgType_Bmp16,BgSize_B16_256x256,0,0);
     bottom = bgGetGfxPtr(bg);
-    Game game;
+    static Game game;
     game_init(&game,0x615f2311);
     storage_available = save_open(&game);
+    has_checkpoint = game.day > 1;
     timerStart(2,ClockDivider_1024,TIMER_FREQ_1024(CLOCK_HZ),clock_tick);
     unsigned last_clock = clock_ticks;
     while (true) {

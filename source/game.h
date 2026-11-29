@@ -7,8 +7,9 @@
 enum { POND, RIVER, BEACH, REEF, ICE, MOON, LOCATION_COUNT };
 enum { FISH_PER_LOCATION = 8, FISH_COUNT = LOCATION_COUNT * FISH_PER_LOCATION,
        DAY_SECONDS = 600, CLOCK_HZ = 10, DAY_TICKS = DAY_SECONDS * CLOCK_HZ,
-       MAX_GEAR = 4 };
-typedef enum { READY, WAITING, BITE, FIGHT, RESULT, TRAVEL, MARKET, JOURNAL } Mode;
+       MAX_GEAR = 4, AIM_LIMIT = 26, TILT_LIMIT = 8, CAST_FRAMES = 26,
+       HOTSPOT_COUNT = 3, HOTSPOT_RADIUS = 76 };
+typedef enum { READY, CASTING, WAITING, BITE, FIGHT, RESULT, TRAVEL, MARKET, JOURNAL } Mode;
 
 typedef struct {
     const char *name;
@@ -28,16 +29,20 @@ typedef struct {
     uint64_t collection;
     Mode mode;
     unsigned age, tick, target, bite_at, progress, tension, surge;
+    int aim, tilt, cast_x;
     bool pulling, landed, first;
     uint32_t rng;
 } Game;
 
+extern const int hotspots[LOCATION_COUNT][HOTSPOT_COUNT];
 extern const Fish fish[FISH_COUNT];
 extern const Location locations[LOCATION_COUNT];
 extern const unsigned rod_prices[MAX_GEAR], bait_prices[MAX_GEAR];
 extern const char *const rods[MAX_GEAR + 1], *const baits[MAX_GEAR + 1];
 
 void game_init(Game *g, uint32_t seed);
+int game_aim_x(const Game *g);
+bool game_hotspot(unsigned location, int x);
 void game_step(Game *g, bool press, bool hold);
 bool game_clock(Game *g, unsigned elapsed);
 void game_end_day(Game *g);

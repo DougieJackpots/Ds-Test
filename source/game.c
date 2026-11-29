@@ -9,6 +9,27 @@ const Location locations[LOCATION_COUNT] = {
     {"Moon Sea", "THE SEA OF TRANQUILITY", 400, {2,3,8}, {11,9,21}, {15,15,20}, {23,20,30}},
 };
 
+/* Centers are in hundredths of a world unit, matching the cast range. */
+const int hotspots[LOCATION_COUNT][HOTSPOT_COUNT] = {
+    {-310, -102, 278}, {-278, 105, 323}, {-329, -110, 219},
+    {-242, 83, 337}, {-330, -65, 250}, {-262, 116, 312},
+};
+
+int game_aim_x(const Game *g)
+{
+    return g->aim * 15;
+}
+
+bool game_hotspot(unsigned location, int x)
+{
+    for (unsigned i = 0; i < HOTSPOT_COUNT; ++i) {
+        int offset = x - hotspots[location][i];
+        if (offset >= -HOTSPOT_RADIUS && offset <= HOTSPOT_RADIUS)
+            return true;
+    }
+    return false;
+}
+
 const Fish fish[FISH_COUNT] = {
     {"Bluegill", 8,0,1,0,7,21,29}, {"Speckled Perch", 9,0,2,0,25,23,7},
     {"Mud Catfish", 14,1,3,2,15,12,9}, {"Pumpkinseed", 17,1,2,0,31,15,4},
@@ -56,14 +77,14 @@ void game_init(Game *g, uint32_t seed)
     *g = (Game){.day = 1, .unlocked = 1, .rng = seed ? seed : 1};
 }
 
-static unsigned choose_fish(Game *g)
+static unsigned choose_fish(Game *g, bool hotspot)
 {
     unsigned weights[FISH_PER_LOCATION];
     unsigned total = 0;
     for (unsigned i = 0; i < FISH_PER_LOCATION; ++i) {
         unsigned rarity = fish[g->location * FISH_PER_LOCATION + i].rarity;
         const unsigned base[] = {28, 17, 8, 3, 1};
-        weights[i] = base[rarity] + g->bait * rarity * 2;
+        weights[i] = base[rarity] + (g->bait * 2 + (hotspot ? 2 : 0)) * rarity;
         total += weights[i];
     }
     unsigned roll = random_below(g, total);
@@ -96,13 +117,23 @@ void game_step(Game *g, bool press, bool hold)
     ++g->tick;
     ++g->age;
     switch (g->mode) {
-    case READY:
+    case READY: {
         if (!press)
             break;
-        g->target = choose_fish(g);
-        g->bite_at = 56 + random_below(g, 130) - g->bait * 8;
-        g->mode = WAITING;
+        g->cast_x = game_aim_x(g);
+        bool hotspot = game_hotspot(g->location,g->cast_x);
+        g->target = choose_fish(g,hotspot);
+        g->bite_at = 56 + random_below(g,130) - g->bait * 8;
+        if (hotspot) g->bite_at = g->bite_at / 2 + 8;
+        g->mode = CASTING;
         g->age = 0;
+        break;
+    }
+    case CASTING:
+        if (g->age >= CAST_FRAMES) {
+            g->mode = WAITING;
+            g->age = 0;
+        }
         break;
     case WAITING:
         if (g->age >= g->bite_at) {
@@ -189,6 +220,8 @@ bool game_travel(Game *g, unsigned location)
         g->unlocked |= bit;
     }
     g->location = location;
+    g->aim = 0;
+    g->tilt = 0;
     g->mode = g->daylight == DAY_TICKS ? MARKET : READY;
     return true;
 }

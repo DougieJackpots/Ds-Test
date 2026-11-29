@@ -29,7 +29,7 @@ static void tint(const uint8_t c[3], int light)
 
 static void vertex(Point p)
 {
-    glVertex3v16(floattov16(p.x), floattov16(p.y), floattov16(p.z));
+    glVertex3v16(floattov16(p.x*.5f), floattov16(p.y), floattov16(p.z));
 }
 
 static void tri(Point a, Point b, Point c)
@@ -47,6 +47,16 @@ static void flat(float x, float y, float z, float w, float d)
 {
     quad((Point){x-w,y,z-d}, (Point){x+w,y,z-d},
          (Point){x+w,y,z+d}, (Point){x-w,y,z+d});
+}
+
+static void patch(float x, float y, float width, float depth)
+{
+    const float z = -1.45f;
+    flat(x,y,z,width*.68f,depth);
+    quad((Point){x-width*.68f,y,z-depth},(Point){x-width,y,z-depth*.42f},
+         (Point){x-width,y,z+depth*.42f},(Point){x-width*.68f,y,z+depth});
+    quad((Point){x+width*.68f,y,z-depth},(Point){x+width,y,z-depth*.42f},
+         (Point){x+width,y,z+depth*.42f},(Point){x+width*.68f,y,z+depth});
 }
 
 static void peak(float x, float y, float z, float w, float h, const uint8_t rgb[3])
@@ -85,8 +95,9 @@ static void round_shape(float x, float y, float z, float rx, float ry, float rz,
 
 static void banks(const Game *g, const Location *place)
 {
-    for (int i = 0; i < 8; ++i) {
-        float x = -7.1f + i*2.0f;
+    int first = 3 + g->aim / 8;
+    for (int i = first; i < first + 8; ++i) {
+        float x = -14.1f + i*2.0f;
         float front = -4.6f + ((i*7)%5)*.27f;
         tint(place->bank, i%3);
         quad((Point){x,0,front}, (Point){x+2.1f,0,front-.1f},
@@ -132,7 +143,7 @@ static void sky_details(const Game *g)
         unsigned stars = deep_sky ? 34 :
                          (g->daylight - DAY_TICKS * 2 / 3) * 34 / (DAY_TICKS / 3);
         for (unsigned i = 0; i < stars; ++i) {
-            float x = -7.4f + ((i * 163) % 147) * .10f;
+            float x = -13.4f + ((i * 163) % 267) * .10f;
             float y = 1.9f + ((i * 37) % 29) * .135f;
             color(19+i%12,22+i%10,26+i%6);
             beam((Point){x,y,-7.9f}, (Point){x,y+.027f*(1+i%3),-7.9f},.022f);
@@ -166,8 +177,9 @@ static void sky_details(const Game *g)
         shade = ground_shade;
     }
     const uint8_t cloud[] = {29,28,25};
-    for (int i = 0; i < 4; ++i) {
-        float x = -6.35f + i*3.75f;
+    int first = 1 + g->aim / 14;
+    for (int i = first; i < first + 5; ++i) {
+        float x = -11.95f + i*3.75f;
         float y = 3.1f + (i%3)*.41f;
         round_shape(x,y,-7.6f,.95f,.15f,.36f,cloud);
         round_shape(x+.5f,y+.05f,-7.48f,.62f,.15f,.32f,cloud);
@@ -235,19 +247,50 @@ void scene_draw(const Game *g)
     shade = time > dusk_start ? (time - dusk_start) * 176 / (DAY_TICKS - dusk_start) : 0;
     glLoadIdentity();
     glTranslatef(0,-1.22f,-6.3f);
-    glRotateX(12);
+    glRotateX(12 - g->tilt);
+    glTranslatef(0,0,6.3f);
+    glRotateY(g->aim);
+    glTranslatef(0,0,-6.3f);
+    glScalef(2,1,1);
     glPolyFmt(POLY_ALPHA(31) | POLY_CULL_NONE);
     glBegin(GL_TRIANGLES);
 
     sky_details(g);
     banks(g,p);
     tint(p->water,0);
-    flat(0,-.014f,-.72f,7.8f,5.65f);
+    flat(0,-.014f,-.72f,14.9f,5.65f);
     for (int i = 0; i < 58; ++i) {
         float x = -7.5f + ((i*139+(int)(g->tick/5))%149)*.1f;
         float z = -5.3f + ((i*41)%103)*.10f;
         tint(p->water, 3+i%7);
         flat(x,.011f+(i%2)*.003f,z,.11f+(i%5)*.10f,.019f+(i%3)*.013f);
+    }
+
+    if (g->daylight < DAY_TICKS) {
+        const uint8_t shallows[] = {3,11,21}, deep[] = {2,6,15};
+        const float radius = HOTSPOT_RADIUS * .01f;
+        for (unsigned i = 0; i < HOTSPOT_COUNT; ++i) {
+            float x = hotspots[g->location][i] * .01f;
+            tint(shallows,0);
+            patch(x,.020f,radius+.12f,.52f);
+            tint(deep,0);
+            patch(x,.025f,radius,.40f);
+            for (unsigned j = 0; j < 3; ++j) {
+                float ripple = ((int)((g->tick/3 + j*23 + i*31) % 73)-36) * .015f;
+                color(7,15+j*2,23+j*2);
+                flat(x+ripple,.035f,-1.63f+j*.15f,.075f+j*.025f,.014f);
+            }
+        }
+        if (g->mode == READY) {
+            int aim = game_aim_x(g);
+            float x = aim * .01f;
+            if (game_hotspot(g->location,aim)) color(31,25,10);
+            else color(25,29,27);
+            flat(x-.24f,.045f,-1.45f,.10f,.052f);
+            flat(x+.24f,.045f,-1.45f,.10f,.052f);
+            flat(x,.045f,-1.64f,.027f,.07f);
+            flat(x,.045f,-1.26f,.027f,.07f);
+        }
     }
 
     if (g->location == POND) {
@@ -267,13 +310,25 @@ void scene_draw(const Game *g)
     beam((Point){1.26f,-.12f,1.90f},(Point){1.26f,.46f,1.90f},.08f);
     beam((Point){3.10f,-.12f,1.90f},(Point){3.10f,.46f,1.90f},.08f);
 
-    if (g->mode == WAITING || g->mode == BITE || g->mode == FIGHT) {
+    float aim_shift = game_aim_x(g) * .0044f;
+    float cast = g->mode == CASTING ? g->age / (float)CAST_FRAMES : 0;
+    float flick = 4 * cast * (1-cast);
+    Point handle = {2.08f+aim_shift,.28f,3.35f};
+    Point joint = {1.63f+aim_shift,1.02f+flick*.19f,2.51f-flick*.16f};
+    Point tip = {1.28f+aim_shift-flick*.24f,1.56f+flick*.32f,1.85f-flick*.39f};
+
+    if (g->mode == CASTING || g->mode == WAITING || g->mode == BITE || g->mode == FIGHT) {
         const uint8_t float_red[] = {28,5,7}, float_white[] = {30,30,24};
         int wave = (int)(g->tick % 32);
         if (wave > 16) wave = 32-wave;
         float bob = wave*.006f;
-        float x = -.65f;
+        float x = g->cast_x * .01f;
         float z = -1.45f;
+        if (g->mode == CASTING) {
+            x = tip.x + (x-tip.x)*cast;
+            z = tip.z + (z-tip.z)*cast;
+            bob = (tip.y-.16f)*(1-cast) + 1.35f*flick;
+        }
         if (g->mode == FIGHT) {
             x += ((int)(g->age/5%13)-6)*.052f;
             z += g->progress*.003f;
@@ -284,20 +339,22 @@ void scene_draw(const Game *g)
         round_shape(x,.08f+bob,z,.125f,.109f,.125f,float_white);
         round_shape(x,.151f+bob,z,.10f,.094f,.10f,float_red);
         color(24,25,19);
-        beam((Point){1.28f,1.56f,1.85f},(Point){x,.24f+bob,z},.013f);
-        tint(p->water,11);
-        flat(x-.24f,.026f,z+.16f,.18f+bob,.025f);
-        flat(x+.26f,.026f,z-.10f,.15f+bob,.018f);
+        beam(tip,(Point){x,.24f+bob,z},.013f);
+        if (g->mode != CASTING) {
+            tint(p->water,11);
+            flat(x-.24f,.041f,z+.16f,.18f+bob,.025f);
+            flat(x+.26f,.041f,z-.10f,.15f+bob,.018f);
+        }
     }
     if (g->mode == RESULT && g->landed) {
         int wave = (int)(g->tick % 44);
         if (wave > 22) wave = 44-wave;
-        fish_model(&fish[g->target],0,1.24f+wave*.011f,1.04f,(wave-11)*.03f,1.22f);
+        fish_model(&fish[g->target],aim_shift*1.6f,1.24f+wave*.011f,1.04f,(wave-11)*.03f,1.22f);
     }
     color(13,7,5);
-    beam((Point){2.08f,.28f,3.35f},(Point){1.63f,1.02f,2.51f},.075f);
+    beam(handle,joint,.075f);
     color(29,20,9);
-    beam((Point){1.63f,1.02f,2.51f},(Point){1.28f,1.56f,1.85f},.034f);
+    beam(joint,tip,.034f);
 
     glEnd();
     glFlush(0);
