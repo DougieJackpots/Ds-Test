@@ -3,11 +3,23 @@
 
 typedef struct { float x, y, z; } Point;
 
+static unsigned shade;
+
+static int blend(int a, int b, unsigned amount)
+{
+    return a + (b-a) * (int)amount / 256;
+}
+
+static int channel(int value)
+{
+    return value < 0 ? 0 : value > 31 ? 31 : value;
+}
+
 static void color(int r, int g, int b)
 {
-    glColor(RGB15(r < 0 ? 0 : r > 31 ? 31 : r,
-                  g < 0 ? 0 : g > 31 ? 31 : g,
-                  b < 0 ? 0 : b > 31 ? 31 : b));
+    glColor(RGB15(blend(channel(r),2,shade),
+                  blend(channel(g),3,shade),
+                  blend(channel(b),8,shade)));
 }
 
 static void tint(const uint8_t c[3], int light)
@@ -113,25 +125,45 @@ static void banks(const Game *g, const Location *place)
 
 static void sky_details(const Game *g)
 {
-    if (g->location == MOON || g->location == ICE) {
-        const uint8_t earth[] = {10,18,29};
-        const uint8_t aurora[] = {10,25,21};
-        const uint8_t *rgb = g->location == MOON ? earth : aurora;
-        for (int i = 0; i < 34; ++i) {
+    bool deep_sky = g->location == MOON || g->location == ICE;
+    if (deep_sky || g->daylight >= DAY_TICKS * 2 / 3) {
+        unsigned ground_shade = shade;
+        shade = 0;
+        unsigned stars = deep_sky ? 34 :
+                         (g->daylight - DAY_TICKS * 2 / 3) * 34 / (DAY_TICKS / 3);
+        for (unsigned i = 0; i < stars; ++i) {
             float x = -7.4f + ((i * 163) % 147) * .10f;
             float y = 1.9f + ((i * 37) % 29) * .135f;
             color(19+i%12,22+i%10,26+i%6);
             beam((Point){x,y,-7.9f}, (Point){x,y+.027f*(1+i%3),-7.9f},.022f);
         }
-        round_shape(4.2f,4.1f,-7.55f,1.07f,.92f,.40f,rgb);
-        if (g->location == MOON) {
-            color(12,26,18);
-            tri((Point){3.6f,4.2f,-7.10f},(Point){4.1f,4.76f,-7.11f},
-                (Point){4.52f,4.35f,-7.12f});
-            tri((Point){4.36f,4.26f,-7.11f},(Point){4.84f,4.3f,-7.12f},
-                (Point){4.59f,3.65f,-7.11f});
+        if (deep_sky) {
+            const uint8_t earth[] = {10,18,29}, aurora[] = {10,25,21};
+            round_shape(4.2f,4.1f,-7.55f,1.07f,.92f,.40f,g->location == MOON ? earth : aurora);
+            if (g->location == MOON) {
+                color(12,26,18);
+                tri((Point){3.6f,4.2f,-7.10f},(Point){4.1f,4.76f,-7.11f},
+                    (Point){4.52f,4.35f,-7.12f});
+                tri((Point){4.36f,4.26f,-7.11f},(Point){4.84f,4.3f,-7.12f},
+                    (Point){4.59f,3.65f,-7.11f});
+            }
+            shade = ground_shade;
+            return;
         }
-        return;
+        if (g->daylight >= DAY_TICKS * 3 / 4) {
+            const uint8_t moon[] = {23,26,30};
+            float y = 2.4f + (g->daylight - DAY_TICKS * 3 / 4) * .0013f;
+            round_shape(4.45f,y,-7.55f,.52f,.52f,.25f,moon);
+        }
+        shade = ground_shade;
+    }
+    if (g->daylight < DAY_TICKS * 2 / 3) {
+        const uint8_t sun[] = {31,24,10};
+        float y = 5.2f - g->daylight * .00081f;
+        unsigned ground_shade = shade;
+        shade = 0;
+        round_shape(-4.15f,y,-7.6f,.54f,.54f,.28f,sun);
+        shade = ground_shade;
     }
     const uint8_t cloud[] = {29,28,25};
     for (int i = 0; i < 4; ++i) {
@@ -184,7 +216,23 @@ void scene_init(void)
 void scene_draw(const Game *g)
 {
     const Location *p = &locations[g->location];
-    glClearColor(p->sky[0],p->sky[1],p->sky[2],31);
+    const uint8_t dusk[] = {27,12,9}, moon_dusk[] = {11,7,18};
+    const uint8_t midnight[] = {2,3,9};
+    const uint8_t *sunset = g->location == MOON ? moon_dusk : dusk;
+    const unsigned dusk_start = DAY_TICKS / 3, dusk_peak = DAY_TICKS * 2 / 3;
+    unsigned time = g->daylight;
+    if (time < dusk_start) {
+        glClearColor(p->sky[0],p->sky[1],p->sky[2],31);
+    } else {
+        bool after_sunset = time >= dusk_peak;
+        const uint8_t *from = after_sunset ? sunset : p->sky;
+        const uint8_t *to = after_sunset ? midnight : sunset;
+        unsigned phase = after_sunset ? time-dusk_peak : time-dusk_start;
+        unsigned amount = phase * 256 / (DAY_TICKS / 3);
+        glClearColor(blend(from[0],to[0],amount),blend(from[1],to[1],amount),
+                     blend(from[2],to[2],amount),31);
+    }
+    shade = time > dusk_start ? (time - dusk_start) * 176 / (DAY_TICKS - dusk_start) : 0;
     glLoadIdentity();
     glTranslatef(0,-1.22f,-6.3f);
     glRotateX(12);

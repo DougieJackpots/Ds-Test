@@ -5,14 +5,37 @@
 #include "scene.h"
 #include "save.h"
 
-#define INK (BIT(15) | RGB15(30,31,29))
-#define MINT (BIT(15) | RGB15(11,31,23))
-#define GOLD (BIT(15) | RGB15(31,25,11))
-#define ROSE (BIT(15) | RGB15(31,11,14))
-#define BACK (BIT(15) | RGB15(2,5,9))
-#define PANEL (BIT(15) | RGB15(5,10,15))
-#define MUTED (BIT(15) | RGB15(18,23,25))
-#define EDGE (BIT(15) | RGB15(8,17,21))
+#define RGB(r,g,b) (BIT(15) | RGB15(r,g,b))
+#define INK RGB(31,29,22)
+#define MINT RGB(13,30,24)
+#define GOLD RGB(31,23,11)
+#define ROSE RGB(31,13,12)
+#define PANEL RGB(4,12,12)
+#define MUTED RGB(24,21,15)
+#define EDGE RGB(8,18,16)
+#define BRASS RGB(22,14,6)
+#define SHADE RGB(7,3,2)
+
+enum { FISH_MARK, HOOK_MARK, REEL_MARK, COIN_MARK, ROD_MARK, BAIT_MARK, MAP_MARK, LOG_MARK };
+static const uint16_t marks[][9] = {
+    {0, 0x038, 0x044, 0x283, 0x1C1, 0x283, 0x044, 0x038, 0},
+    {0x018, 0x024, 0x018, 0x010, 0x090, 0x190, 0x110, 0x0A0, 0x040},
+    {0x078, 0x084, 0x102, 0x152, 0x12A, 0x142, 0x084, 0x278, 0x300},
+    {0x078, 0x084, 0x122, 0x152, 0x132, 0x12A, 0x144, 0x084, 0x078},
+    {0x080, 0x160, 0x190, 0x088, 0x084, 0x082, 0x0C1, 0x120, 0x0C0},
+    {0, 0x038, 0x044, 0x0C4, 0x130, 0x206, 0x209, 0x1F6, 0},
+    {0, 0x27E, 0x349, 0x249, 0x269, 0x259, 0x249, 0x19F, 0},
+    {0x0FE, 0x183, 0x1B3, 0x183, 0x1F3, 0x183, 0x1B3, 0x183, 0x0FE},
+};
+static uint8_t grain[256 * 192];
+static const uint16_t oak[8] = {
+    RGB(10,5,3), RGB(12,6,3), RGB(13,7,4), RGB(14,8,4),
+    RGB(15,8,4), RGB(16,9,5), RGB(17,10,5), RGB(20,12,6)
+};
+static const uint16_t walnut[8] = {
+    SHADE, RGB(9,4,2), RGB(10,5,3), RGB(11,6,3),
+    RGB(12,6,3), RGB(13,7,4), RGB(14,8,4), RGB(16,9,4)
+};
 
 static uint16_t canvas[256 * 192] __attribute__((aligned(32)));
 static uint16_t *bottom;
@@ -20,6 +43,12 @@ static unsigned journal_page;
 static bool storage_available;
 static unsigned save_notice_until;
 static const char *save_notice;
+static volatile unsigned clock_ticks;
+
+static void clock_tick(void)
+{
+    ++clock_ticks;
+}
 
 static void rect(int x, int y, int w, int h, uint16_t c)
 {
@@ -40,11 +69,79 @@ static void label(int x, int y, const char *s, unsigned scale, uint16_t c)
     }
 }
 
+static void title_label(int x, int y, const char *s, uint16_t c)
+{
+    for (; *s && x < 246; ++s, x += 12) {
+        unsigned ch = (unsigned char)*s;
+        if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
+        if (ch < 'A' || ch > 'Z') {
+            if (ch != ' ') label(x,y,s[0] == '!' ? "!" : ".",2,c);
+            continue;
+        }
+        for (int row = 0; row < 7; ++row)
+            for (int col = 0; col < 5; ++col)
+                if (capitals[ch-'A'][row] & (1u << col)) {
+                    rect(x+2*col+1,y+2*row+1,2,2,SHADE);
+                    rect(x+2*col,y+2*row,2,2,c);
+                }
+    }
+}
+
+static void mark(int x, int y, unsigned icon, int size, uint16_t c)
+{
+    for (int row = 0; row < 9; ++row)
+        for (int col = 0; col < 10; ++col)
+            if (marks[icon][row] & (1u << col))
+                rect(x+col*size,y+row*size,size,size,c);
+}
+
+static void prepare_grain(void)
+{
+    for (int y = 0; y < 192; ++y)
+        for (int x = 0; x < 256; ++x) {
+            int plank = y % 24;
+            int curve = ((x + y/24*33) % 96) - 48;
+            int wave = (curve*curve/280 + x/42 + y*5) % 17;
+            unsigned fleck = ((unsigned)x*1973u ^ (unsigned)y*9277u)*0x9e3779b9u;
+            int shade = 3 + (y/24 % 2) + (int)(fleck>>31);
+            if (wave < 2) shade -= 2;
+            if (wave == 7) shade += 1;
+            if (plank == 0) shade = 0;
+            if (plank == 1) shade = 7;
+            grain[256*y+x] = shade;
+        }
+}
+
+static void wood(int x, int y, int w, int h, const uint16_t *colors)
+{
+    for (int row = y; row < y+h; ++row)
+        for (int col = x; col < x+w; ++col) {
+            int i = row*256 + col;
+            canvas[i] = colors[grain[i]];
+        }
+}
+
+static void rivet(int x, int y)
+{
+    rect(x,y,3,3,SHADE);
+    rect(x,y,2,2,BRASS);
+    rect(x,y,1,1,GOLD);
+}
+
+static void frame(int x, int y, int w, int h, uint16_t face)
+{
+    rect(x,y,w,h,SHADE);
+    rect(x+1,y+1,w-2,h-2,BRASS);
+    rect(x+2,y+2,w-4,h-4,face);
+}
+
 static void button(int x, int y, int w, int h, const char *s, uint16_t c)
 {
-    rect(x,y,w,h,PANEL);
-    rect(x,y,w,2,c);
+    frame(x,y,w,h,PANEL);
+    wood(x+2,y+2,w-4,h-4,walnut);
+    rect(x+1,y,3,2,c);
     label(x+7,y+(h-8)/2,s,1,c);
+    rivet(x+w-6,y+(h-3)/2);
 }
 
 static void meter(int x, int y, unsigned fill, uint16_t c)
@@ -59,20 +156,23 @@ static void fishing_ui(const Game *g)
     const char *hint = "Tap CAST to drop your line.";
     const char *action = "CAST  [A]";
     uint16_t color = MINT;
-    rect(8,44,240,85,PANEL);
+    frame(8,44,240,85,PANEL);
     label(15,52,locations[g->location].subtitle,1,MUTED);
     switch (g->mode) {
     case READY:
-        label(15,70,"Cast a line",2,INK);
+        title_label(15,70,"Cast a line",INK);
+        mark(199,66,FISH_MARK,3,MINT);
         break;
     case WAITING:
-        label(15,70,"Waiting...",2,INK);
+        title_label(15,70,"Waiting",INK);
+        mark(199,66,HOOK_MARK,3,MUTED);
         hint = "Watch the bobber for a bite.";
         action = "LINE IN THE WATER";
         color = MUTED;
         break;
     case BITE:
-        label(15,70,"BITE!",2,GOLD);
+        title_label(15,70,"BITE!",GOLD);
+        mark(199,66,HOOK_MARK,3,GOLD);
         hint = "Tap the reel quickly to hook it!";
         action = "SET HOOK  [A]";
         color = GOLD;
@@ -91,13 +191,14 @@ static void fishing_ui(const Game *g)
         if (g->landed) {
             static const char *const rarity[] = {"Common","Uncommon","Rare","Epic","Legendary"};
             char line[40];
-            label(15,69,f->name,2,GOLD);
+            title_label(15,69,f->name,GOLD);
+            mark(219,92,FISH_MARK,2,MINT);
             snprintf(line,sizeof(line),"%s / %u coins%s",rarity[f->rarity],f->value,
                      g->first ? " / NEW!" : "");
             label(15,94,line,1,MINT);
             hint = "Added to today's catch.";
         } else {
-            label(15,70,"Fish escaped",2,ROSE);
+            title_label(15,70,"Fish escaped",ROSE);
             hint = "Set the hook fast. Ease off when red.";
         }
         action = "CONTINUE  [A]";
@@ -107,7 +208,11 @@ static void fishing_ui(const Game *g)
     }
     if (g->mode == READY && g->tick < save_notice_until) hint = save_notice;
     label(15,113,hint,1,INK);
-    button(8,134,240,28,action,color);
+    frame(8,134,240,28,EDGE);
+    rect(9,134,3,2,color);
+    mark(16,139,REEL_MARK,2,color);
+    label(46,144,action,1,color);
+    rivet(240,146);
     if (g->mode == READY) {
         button(8,167,78,20,"TRAVEL",MUTED);
         button(89,167,78,20,"FISH LOG",MUTED);
@@ -125,7 +230,7 @@ static void travel_ui(const Game *g)
         else snprintf(text,sizeof(text),"%s  /  %u coins",locations[i].name,locations[i].fee);
         button(8,43+i*20,240,18,text,open ? MINT : g->coins >= locations[i].fee ? GOLD : MUTED);
     }
-    button(8,166,240,20,"BACK  [B]",INK);
+    button(8,166,240,20,g->daylight == DAY_TICKS ? "BACK TO MARKET  [B]" : "BACK  [B]",INK);
 }
 
 static void journal_ui(const Game *g)
@@ -137,6 +242,7 @@ static void journal_ui(const Game *g)
         unsigned index = journal_page*FISH_PER_LOCATION+i;
         bool known = (g->collection & (UINT64_C(1)<<index)) != 0;
         rect(8,57+13*i,240,12,PANEL);
+        if (known) mark(161,58+13*i,FISH_MARK,1,MINT);
         label(13,59+13*i,known ? fish[index].name : "Undiscovered",1,known ? INK : MUTED);
         if (known) {
             snprintf(text,sizeof(text),"%u coins",fish[index].value);
@@ -154,34 +260,46 @@ static void market_ui(const Game *g)
     snprintf(text,sizeof(text),"Sell %u fish  /  +%u coins",g->basket_count,g->basket_value);
     button(8,44,240,24,g->basket_count ? text : "Basket empty",g->basket_count ? GOLD : MUTED);
     snprintf(text,sizeof(text),"ROD   %s",rods[g->rod]);
-    label(11,75,text,1,INK);
+    mark(10,74,ROD_MARK,1,GOLD);
+    label(26,75,text,1,INK);
     if (g->rod < MAX_GEAR)
         snprintf(text,sizeof(text),"%s / %u coins",rods[g->rod+1],rod_prices[g->rod]);
     button(8,85,240,20,g->rod < MAX_GEAR ? text : "Rod fully upgraded",
            g->rod < MAX_GEAR && g->coins >= rod_prices[g->rod] ? MINT : MUTED);
     snprintf(text,sizeof(text),"BAIT  %s",baits[g->bait]);
-    label(11,113,text,1,INK);
+    mark(10,112,BAIT_MARK,1,GOLD);
+    label(26,113,text,1,INK);
     if (g->bait < MAX_GEAR)
         snprintf(text,sizeof(text),"%s / %u coins",baits[g->bait+1],bait_prices[g->bait]);
     button(8,123,240,20,g->bait < MAX_GEAR ? text : "Bait fully upgraded",
            g->bait < MAX_GEAR && g->coins >= bait_prices[g->bait] ? MINT : MUTED);
-    if (!g->forced_market) button(8,166,72,20,"BACK [B]",INK);
-    button(g->forced_market ? 8 : 85,166,g->forced_market ? 240 : 163,20,"NEXT DAY  [START]",GOLD);
+    label(10,152,"Choose a spot or stay here tomorrow.",1,INK);
+    button(8,166,88,20,"TRAVEL [X]",MINT);
+    button(101,166,147,20,"NEXT DAY  [START]",GOLD);
 }
 
 static void draw_ui(const Game *g)
 {
     char text[44];
-    rect(0,0,256,192,BACK);
-    rect(0,0,256,38,PANEL);
-    rect(0,37,256,2,EDGE);
+    wood(0,0,256,192,oak);
+    frame(4,2,248,37,PANEL);
+    rivet(7,5);
+    rivet(246,5);
     const char *title = g->mode == MARKET ? "Night Market" :
                         g->mode == TRAVEL ? "Travel Map" :
                         g->mode == JOURNAL ? "Fish Log" : locations[g->location].name;
-    label(8,5,title,2,INK);
-    snprintf(text,sizeof(text),"DAY %u   CASTS %u/%d   COINS %u",g->day,
-             CASTS_PER_DAY-g->casts,CASTS_PER_DAY,g->coins);
-    label(9,25,text,1,MINT);
+    title_label(13,7,title,INK);
+    mark(229,10,g->mode == MARKET ? COIN_MARK : g->mode == TRAVEL ? MAP_MARK :
+         g->mode == JOURNAL ? LOG_MARK : FISH_MARK,1,GOLD);
+    unsigned seconds = (DAY_TICKS - g->daylight + CLOCK_HZ - 1) / CLOCK_HZ;
+    if (g->daylight == DAY_TICKS)
+        snprintf(text,sizeof(text),"DAY %u   NIGHT",g->day);
+    else
+        snprintf(text,sizeof(text),"DAY %u   %02u:%02u LEFT",g->day,seconds/60,seconds%60);
+    label(13,26,text,1,MINT);
+    snprintf(text,sizeof(text),"%u",g->coins);
+    mark(174,25,COIN_MARK,1,GOLD);
+    label(188,26,text,1,GOLD);
     switch (g->mode) {
     case MARKET: market_ui(g); break;
     case JOURNAL: journal_ui(g); break;
@@ -192,16 +310,14 @@ static void draw_ui(const Game *g)
     dmaCopyHalfWords(3,canvas,bottom,sizeof(canvas));
 }
 
-static void open_market(Game *g)
-{
-    g->forced_market = g->casts == CASTS_PER_DAY;
-    g->mode = MARKET;
-}
-
-static void update(Game *g)
+static void update(Game *g, unsigned elapsed)
 {
     static bool reel_touch;
     scanKeys();
+    if (game_clock(g,elapsed)) {
+        reel_touch = false;
+        return;
+    }
     unsigned down = keysDown(), held = keysHeld();
     touchPosition t = {0};
     bool tap = (down & KEY_TOUCH) != 0;
@@ -215,7 +331,7 @@ static void update(Game *g)
     switch (g->mode) {
     case READY:
         if (down & KEY_START || (tap && t.py >= 167 && t.px >= 170))
-            open_market(g);
+            game_end_day(g);
         else if (down & KEY_X || (tap && t.py >= 167 && t.px < 89))
             g->mode = TRAVEL;
         else if (down & KEY_Y || (tap && t.py >= 167 && t.px < 170)) {
@@ -225,13 +341,13 @@ static void update(Game *g)
         break;
     case RESULT:
         if (press) {
-            if (g->casts == CASTS_PER_DAY) open_market(g);
-            else g->mode = READY;
+            g->mode = READY;
             press = false;
         }
         break;
     case TRAVEL:
-        if (down & KEY_B || (tap && t.py >= 166)) g->mode = READY;
+        if (down & KEY_B || (tap && t.py >= 166))
+            g->mode = g->daylight == DAY_TICKS ? MARKET : READY;
         else if (tap && t.py >= 43 && t.py < 163)
             game_travel(g,(t.py-43)/20);
         press = false;
@@ -246,13 +362,13 @@ static void update(Game *g)
         press = false;
         break;
     case MARKET:
-        if (down & KEY_START || (tap && t.py >= 166 && (g->forced_market || t.px >= 85))) {
+        if (down & KEY_START || (tap && t.py >= 166 && t.px >= 101)) {
             game_start_day(g);
             save_notice = storage_available && save_checkpoint(g) ? "New day. Progress saved." :
                           storage_available ? "New day. Save write failed." : "New day. No save storage.";
             save_notice_until = g->tick + 180;
-        } else if (!g->forced_market && (down & KEY_B || (tap && t.py >= 166)))
-            g->mode = READY;
+        } else if (down & KEY_X || (tap && t.py >= 166 && t.px < 96))
+            g->mode = TRAVEL;
         else if (tap && t.py >= 44 && t.py < 68) game_sell(g);
         else if (tap && t.py >= 85 && t.py < 105) game_buy(g,false);
         else if (tap && t.py >= 123 && t.py < 143) game_buy(g,true);
@@ -261,7 +377,7 @@ static void update(Game *g)
     default:
         break;
     }
-    if (!g->casts && g->mode == READY && press)
+    if (g->mode == READY && press)
         g->rng ^= g->tick + 0x468ad521u;
     if (!g->rng) g->rng = 1;
     game_step(g,press,hold);
@@ -269,6 +385,7 @@ static void update(Game *g)
 
 int main(void)
 {
+    prepare_grain();
     scene_init();
     videoSetModeSub(MODE_5_2D);
     vramSetBankC(VRAM_C_SUB_BG);
@@ -277,9 +394,13 @@ int main(void)
     Game game;
     game_init(&game,0x615f2311);
     storage_available = save_open(&game);
+    timerStart(2,ClockDivider_1024,TIMER_FREQ_1024(CLOCK_HZ),clock_tick);
+    unsigned last_clock = clock_ticks;
     while (true) {
         swiWaitForVBlank();
-        update(&game);
+        unsigned now = clock_ticks;
+        update(&game,now - last_clock);
+        last_clock = now;
         if (game.tick % 2 == 0) draw_ui(&game);
         scene_draw(&game);
     }

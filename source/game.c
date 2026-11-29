@@ -97,9 +97,8 @@ void game_step(Game *g, bool press, bool hold)
     ++g->age;
     switch (g->mode) {
     case READY:
-        if (!press || g->casts == CASTS_PER_DAY)
+        if (!press)
             break;
-        ++g->casts;
         g->target = choose_fish(g);
         g->bite_at = 56 + random_below(g, 130) - g->bait * 8;
         g->mode = WAITING;
@@ -150,13 +149,31 @@ void game_sell(Game *g)
     g->basket_value = g->basket_count = 0;
 }
 
+void game_end_day(Game *g)
+{
+    g->daylight = DAY_TICKS;
+    g->mode = MARKET;
+    g->pulling = false;
+}
+
+bool game_clock(Game *g, unsigned elapsed)
+{
+    if (g->daylight == DAY_TICKS)
+        return false;
+    if (elapsed >= DAY_TICKS - g->daylight) {
+        game_end_day(g);
+        return true;
+    }
+    g->daylight += elapsed;
+    return false;
+}
+
 void game_start_day(Game *g)
 {
     game_sell(g);
     ++g->day;
-    g->casts = 0;
+    g->daylight = 0;
     g->mode = READY;
-    g->forced_market = false;
 }
 
 bool game_travel(Game *g, unsigned location)
@@ -172,7 +189,7 @@ bool game_travel(Game *g, unsigned location)
         g->unlocked |= bit;
     }
     g->location = location;
-    g->mode = READY;
+    g->mode = g->daylight == DAY_TICKS ? MARKET : READY;
     return true;
 }
 
