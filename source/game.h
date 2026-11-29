@@ -1,0 +1,45 @@
+#ifndef GAME_H
+#define GAME_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+enum { POND, RIVER, BEACH, REEF, ICE, MOON, LOCATION_COUNT };
+enum { FISH_PER_LOCATION = 8, FISH_COUNT = LOCATION_COUNT * FISH_PER_LOCATION,
+       CASTS_PER_DAY = 8, MAX_GEAR = 4 };
+typedef enum { READY, WAITING, BITE, FIGHT, RESULT, TRAVEL, MARKET, JOURNAL } Mode;
+
+typedef struct {
+    const char *name;
+    uint8_t value, rarity, strength, shape, r, g, b;
+} Fish;
+
+typedef struct {
+    const char *name;
+    const char *subtitle;
+    unsigned fee;
+    uint8_t sky[3], water[3], bank[3], accent[3];
+} Location;
+
+typedef struct {
+    unsigned day, coins, rod, bait, location, unlocked;
+    unsigned casts, basket_count, basket_value, discovered;
+    uint64_t collection;
+    Mode mode;
+    unsigned age, tick, target, bite_at, progress, tension, surge;
+    bool pulling, landed, first, forced_market;
+    uint32_t rng;
+} Game;
+
+extern const Fish fish[FISH_COUNT];
+extern const Location locations[LOCATION_COUNT];
+extern const unsigned rod_prices[MAX_GEAR], bait_prices[MAX_GEAR];
+extern const char *const rods[MAX_GEAR + 1], *const baits[MAX_GEAR + 1];
+
+void game_init(Game *g, uint32_t seed);
+void game_step(Game *g, bool press, bool hold);
+void game_start_day(Game *g);
+void game_sell(Game *g);
+bool game_travel(Game *g, unsigned location);
+bool game_buy(Game *g, bool bait);
+#endif

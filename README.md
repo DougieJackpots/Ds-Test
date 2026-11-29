@@ -16,6 +16,8 @@ A Nintendo DS homebrew fishing game. Fish in 3D on the top screen and control yo
 
 Starting a new day sells any remaining fish and saves your progress if writable FAT storage is available. On hardware that usually means a DLDI-enabled flashcart. In an emulator, saving requires compatible virtual SD or DLDI storage. The game can also run without a save device.
 
+If DeSmuME starts with black screens, switch the CPU mode from JIT to Interpreter.
+
 ## Build
 
 Install [BlocksDS](https://blocksds.skylyrac.net/docs/setup/) and run `make`. The build produces `Moonline.nds`. Set `BLOCKSDS` and `WONDERFUL_TOOLCHAIN` if your SDK uses non-default paths.
