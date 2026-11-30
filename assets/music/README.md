@@ -1,19 +1,26 @@
 # Moonline music files
 
-Put your main background track here and name it `moonline.xm`.
+Place your main background track here as `moonline.xm` (or `.mod`, `.s3m`,
+`.it`). This main theme is the fallback for any location without its own track.
 
-Supported tracked music formats are XM, MOD, S3M, and IT. The build uses
-BlocksDS Maxmod to package these into the Nintendo DS soundbank. MP3 and OGG
-files cannot be played directly by this setup. For a WAV/MP3 recording, open
-or recreate the music in a tracker such as OpenMPT and export it as XM (or
-another supported tracker format).
+BlocksDS Maxmod accepts tracker modules in XM, MOD, S3M, and IT formats in this
+project. MP3 and OGG files are not played directly. Recreate or convert music
+with a tracker such as OpenMPT, then export a supported module. Keep module
+samples and file sizes small because Nintendo DS memory is limited.
 
-Optional location tracks use these exact file names:
+Optional location tracks use these lowercase file names:
 
-- `pond.xm`, `river.xm`, `beach.xm`, `reef.xm`
-- `ice.xm`, `moon.xm`, `marsh.xm`, `caldera.xm`
+- `pond.xm` — Willow Pond
+- `river.xm` — Copper River
+- `beach.xm` — Sunbreak Beach
+- `reef.xm` — Lantern Reef
+- `ice.xm` — Frostglass Lake
+- `moon.xm` — Moon Sea
+- `marsh.xm` — Mosslight Marsh
+- `caldera.xm` — Emberfall Caldera
+- `cavern.xm` — Glimmerdeep Cavern
+- `cinder_grotto.xm` — Cinderheart Grotto
 
-If a location-specific file is absent, the game uses `moonline.xm` instead.
-Keep the module reasonably small: the DS has limited memory, and all tracks
-are packaged into the ROM. Only include music you composed or have permission
-to use.
+The Makefile packages all supported files in this folder into the Maxmod
+soundbank. A missing location track automatically falls back to `moonline`.
+Only include music that you composed or have permission to use.

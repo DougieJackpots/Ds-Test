@@ -1,43 +1,65 @@
 # Moonline
 
-Moonline is a Nintendo DS homebrew fishing game written in C with BlocksDS and libnds. Fish in a low-poly 3D world on the top screen and use the touchscreen interface for your reel, travel map, fish log, and night market.
+Moonline is a Nintendo DS homebrew fishing game written in C with BlocksDS and
+libnds. The top screen shows a low-poly fishing world; the touchscreen contains
+the controls, travel map, Fish Log, and night market.
 
 ## Play
 
-1. Choose **Start Fishing**. Use the **D-pad** or the touchscreen arrows to look left/right and tilt the view up/down. Aim the marker at a dark-blue patch and tap **Cast** or press **A**. These hotspots make bites faster and rare fish more likely.
-2. When **BITE!** appears, tap the reel or press **A** to set the hook.
-3. Hold the reel or **A** to bring the fish closer. Release when tension gets high so the line can relax, then reel again.
-4. A fishing day lasts **10 minutes**. At nightfall the Night Market opens. Sell your catch, upgrade your rod and bait, and start another day.
-5. Spend coins on travel passes to unlock new locations. Each location has eight fish and its own palette and scenery. The Fish Log records each species you catch.
+1. Choose **Start Fishing**. Use the D-pad or touchscreen arrows to look around.
+   Up looks up and Down looks down. Aim at a dark-blue water patch and press A
+   or tap the cast control.
+2. Watch for a moving dark fish shadow under the bobber. When **BITE!** appears,
+   press A or tap the reel to set the hook.
+3. Hold A to reel. Release when tension gets high so the line can relax.
+4. A day lasts ten in-game minutes. At night, sell the basket and buy upgrades.
+5. Unlock new destinations with coins. Each of the ten locations has eight
+   collectible fish.
 
-**X** opens Travel, **Y** opens the Fish Log, **Start** opens the market or ends the current day, and **B** goes back where available. Use **Left** and **Right** to aim before casting or turn Fish Log pages.
+## What's in this edition
 
-### Locations
+- **80 fish across 10 locations**, including Glimmerdeep Cavern and Cinderheart
+  Grotto.
+- Fish models use stripes, spots, bands, patches, fin flashes, and speckles.
+  The fish remains a dark swimming silhouette under the water until caught.
+- Three size classes affect sale value. Bluegill sells for **5 coins small**,
+  **9 coins average**, and **16 coins big**.
+- The Fish Log records discovered species, catch totals, and each species'
+  largest recorded length.
+- Seven visibly different rod colour styles and five bait levels, with revised
+  travel and upgrade prices.
+- A parchment field-notebook Fish Log, scattered Willow Pond lily pads, a wider
+  supported dock, and a larger camera look range.
+- The previous vertical control correction, optional Maxmod music, and
+  two-slot checksummed saving are preserved.
 
-The original six places are Willow Pond, Copper River, Sunbreak Beach, Lantern Reef, Frostglass Lake, and Moon Sea. This version adds **Mosslight Marsh** (cypress trees, reeds, fireflies) and **Emberfall Caldera** (obsidian cliffs, glowing lava seams), with eight new fish at each location.
+## Saving
 
-## Saving and fixing save problems
+The game uses two alternating FAT save files:
 
-The game writes two alternating files, `fat:/moonline-a.sav` and `fat:/moonline-b.sav`. Each has a generation number and checksum, so if the newest write is damaged the game can fall back to the other slot. The updated save format also records the current day clock and unsold basket, and it can still read the older Moonline save format.
+- `fat:/moonline-a.sav`
+- `fat:/moonline-b.sav`
 
-Progress is checkpointed after a fish is landed, when travelling, after selling fish or buying gear, at nightfall, when starting a new day, and every 30 seconds while fishing. The bottom-screen message tells you whether the write succeeded.
+Each write includes a generation number and checksum, is flushed, and is read
+back for verification. The current MOO3 format saves the 80-species collection,
+catch counts, best lengths, basket, coins, gear, day, and unlocked locations.
+It also migrates older MOO2 and MOO1 saves. Old discovered fish are retained;
+older formats did not keep individual catch counts or sizes, so those records
+start as one average-sized catch.
 
-Saving needs writable DLDI/FAT storage:
+Saving requires writable DLDI/FAT storage. On a flashcart, use a working DLDI
+driver and writable FAT microSD. In an emulator, enable writable SD/FAT or
+DLDI storage. The emulator's save-state feature is separate from the game's
+`.sav` files. Keep both Moonline save files together and back them up before
+replacing ROMs or experimenting with new builds.
 
-- **Flashcart:** use a flashcart with a working DLDI driver and a writable FAT-formatted microSD card.
-- **Emulator:** enable a writable SD/FAT or DLDI filesystem in the emulator. A normal emulator save-state is separate from the game's `.sav` files.
-- **No storage detected:** the game still runs, but its in-game save feature cannot write. Check DLDI support, the SD card's filesystem, and write protection.
-- **Save failed:** make sure the card is not full or write-protected. Keep both `moonline-a.sav` and `moonline-b.sav`; they are the recovery pair. Back them up before replacing the ROM or experimenting with new builds.
+## Add your music
 
-## Add your own music
-
-Music is optional in the source tree until you provide a track. The project is set up for BlocksDS **Maxmod** music. It supports tracker modules in **XM, MOD, S3M, and IT** formats; MP3/OGG are not supported by this playback path, and long WAV songs are not suitable for the DS.
-
-1. Put your main track in `assets/music/` and name it `moonline.xm` (or `.mod`, `.s3m`, `.it`).
-2. Build with BlocksDS installed. The Makefile packages the track into a Maxmod soundbank and selects the Maxmod-enabled ARM7 core automatically.
-3. For different music in each place, add optional files named `pond.xm`, `river.xm`, `beach.xm`, `reef.xm`, `ice.xm`, `moon.xm`, `marsh.xm`, or `caldera.xm`. If a stage track is missing, the game uses `moonline.xm`.
-4. If your music is MP3/WAV, use a tracker such as OpenMPT to recreate or convert it to a supported module format, then listen to the result on a DS/emulator. Keep modules and samples small to fit the DS memory budget.
-
+The optional Maxmod setup supports XM, MOD, S3M, and IT tracker modules, not
+MP3 or OGG directly. Put the main theme in `assets/music/moonline.xm` (or another
+supported extension), then build with BlocksDS. Location tracks can be named
+`pond`, `river`, `beach`, `reef`, `ice`, `moon`, `marsh`, `caldera`, `cavern`,
+or `cinder_grotto`. A missing stage track falls back to the main theme.
 Only use music you made yourself or have permission to include.
 
 ## Build
@@ -45,23 +67,25 @@ Only use music you made yourself or have permission to include.
 Install [BlocksDS](https://blocksds.skylyrac.net/docs/setup/) and run:
 
 ```sh
+make clean
 make
 ```
 
-The build produces `Moonline.nds`. Set `BLOCKSDS` and `WONDERFUL_TOOLCHAIN` if your SDK uses non-default paths. `MMUTIL` can be overridden if the Maxmod utility is installed somewhere else. Without `assets/music/moonline.*`, the game builds without music and uses the minimal ARM7 core.
+The build creates `Moonline.nds`. Set `BLOCKSDS` and `WONDERFUL_TOOLCHAIN` if
+your SDK is installed outside the default paths. The uploaded original ROM is
+kept separately at `downloads/Moonline-original.nds`; it is not rebuilt by this
+source project.
 
-`downloads/Moonline-original.nds` is the unchanged ROM from the uploaded archive. It does not include these source updates; build the project to create the updated ROM.
+## Project files
 
-If DeSmuME starts with black screens, switch the CPU mode from JIT to Interpreter.
+- `source/game.c` and `source/game.h` — gameplay data, fish, stages, sizes,
+  prices, gear, and fishing rules.
+- `source/scene.c` and `source/scene.h` — low-poly scenery, fish models,
+  underwater silhouettes, dock, and camera rendering.
+- `source/main.c` — controls, lower-screen interface, menus, and save triggers.
+- `source/save.c` and `source/save.h` — redundant FAT saves and old-save migration.
+- `source/music.c` and `source/music.h` — optional Maxmod music selection.
+- `source/font.h` — pixel-font bitmap data.
 
-## Project layout
-
-- `source/game.c` — locations, fish data, catch probabilities, fishing/fight logic, gear, travel, and day cycle.
-- `source/game.h` — shared game structures, enums, and limits.
-- `source/main.c` — Nintendo DS input, touchscreen menus, UI drawing, game loop, and save checkpoints.
-- `source/scene.c` — low-poly 3D scene rendering for each location.
-- `source/save.c` — two-slot, checksummed FAT save format and older-save migration.
-- `source/music.c` / `source/music.h` — optional Maxmod background music and per-location track selection.
-- `assets/music/` — put your own tracker music here.
-
-See [GUIDE.md](GUIDE.md) for a beginner-friendly explanation of how the code fits together and how to extend it.
+See [GUIDE.md](GUIDE.md) for a commented tour of the code and instructions for
+adding fish, stages, music, rods, designs, and save fields.

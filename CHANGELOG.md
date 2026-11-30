@@ -1,0 +1,28 @@
+# Moonline update notes
+
+## Expanded collection and presentation
+
+- Added Glimmerdeep Cavern and Cinderheart Grotto, bringing the world to 10 locations.
+- Added 16 new species, bringing the collection to 80 fish.
+- Added six procedural fish markings: stripes, spots, body bands, patches, fin flashes, and speckles.
+- Added moving underwater silhouettes during the wait, bite, and fight phases; full-colour fish are revealed on a successful catch.
+- Added small, average, and big size classes with size-based sale prices.
+- Bluegill specifically pays 5 / 9 / 16 coins for small / average / big specimens.
+- The Fish Log now records catch totals and each species' best recorded length.
+- Expanded the rod collection to seven visibly distinct rods and retained five bait levels.
+- Rebalanced destination unlock and equipment prices.
+- Styled the Fish Log as a parchment field notebook.
+- Expanded the dock with underwater support posts and increased the camera look range.
+
+## Saving and compatibility
+
+- Save format is now MOO3, with a larger collection bitset and per-fish records.
+- MOO2 and MOO1 save files are migrated into MOO3 when loaded.
+- Old discoveries are kept; old saves receive a default one-catch/average-size record for each previously discovered species.
+- The two alternating FAT save slots, checksum, flush, and read-back verification remain in place.
+
+## Preserved from the previous update
+
+- Corrected Up/Down camera controls.
+- Scattered Willow Pond lily pads.
+- Existing eight locations, original fish, music support, and original ROM backup.

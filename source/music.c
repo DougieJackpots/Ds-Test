@@ -1,3 +1,7 @@
+/*
+ * Optional Maxmod music routing. Music remains disabled until the user places
+ * a supported tracker module in assets/music/moonline.*.
+ */
 #include "music.h"
 #include "game.h"
 
@@ -7,11 +11,13 @@
 #include "soundbank.h"
 
 /* The Makefile only enables Maxmod when assets/music/moonline.* exists. */
+/* Linker symbol for the soundbank binary embedded by the Makefile. */
 extern const unsigned char soundbank_bin[];
 
 static bool music_ready;
 static int current_module = -1;
 
+/* Translate a location ID into the generated Maxmod soundbank module ID. */
 static int module_for_location(unsigned location)
 {
     switch (location) {
@@ -63,11 +69,24 @@ static int module_for_location(unsigned location)
 #else
         return MOD_MOONLINE;
 #endif
+    case CAVERN:
+#ifdef MOD_CAVERN
+        return MOD_CAVERN;
+#else
+        return MOD_MOONLINE;
+#endif
+    case CINDER_GROTTO:
+#ifdef MOD_CINDER_GROTTO
+        return MOD_CINDER_GROTTO;
+#else
+        return MOD_MOONLINE;
+#endif
     default:
         return MOD_MOONLINE;
     }
 }
 
+/* Start the Maxmod soundbank when audio assets were packaged into this ROM. */
 void music_init(void)
 {
     soundEnable();
@@ -75,6 +94,7 @@ void music_init(void)
     current_module = -1;
 }
 
+/* Stop the previous track and loop the track assigned to the new location. */
 void music_update_location(unsigned location)
 {
     if (!music_ready)
@@ -96,11 +116,12 @@ void music_update_location(unsigned location)
 
 #else
 
+/* No-op implementation keeps the game buildable before a music file is added. */
 void music_init(void)
 {
-    /* Music is optional until a user track is added to assets/music/. */
 }
 
+/* Ignore location changes when this build has no music soundbank. */
 void music_update_location(unsigned location)
 {
     (void)location;

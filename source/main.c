@@ -1,3 +1,8 @@
+/*
+ * Moonline's lower-screen interface, player input, and main loop.
+ * The top screen is rendered by scene.c; this file draws the bitmap/pixel UI,
+ * translates D-pad/touch input into game actions, and requests save checkpoints.
+ */
 #include <nds.h>
 #include <stdio.h>
 #include "font.h"
@@ -16,8 +21,14 @@
 #define EDGE RGB(8,18,16)
 #define BRASS RGB(22,14,6)
 #define SHADE RGB(7,3,2)
+#define PAPER RGB(27,25,18)
+#define PAPER_INK RGB(8,13,11)
+#define PAPER_RULE RGB(19,20,15)
+#define LEAF RGB(11,22,14)
 
+/* Icon IDs used by the pixel-art marks table immediately below. */
 enum { FISH_MARK, HOOK_MARK, REEL_MARK, COIN_MARK, ROD_MARK, BAIT_MARK, MAP_MARK, LOG_MARK };
+/* Each row is a 9x10 monochrome bitmap for a tiny UI symbol. */
 static const uint16_t marks[][9] = {
     {0, 0x038, 0x044, 0x283, 0x1C1, 0x283, 0x044, 0x038, 0},
     {0x018, 0x024, 0x018, 0x010, 0x090, 0x190, 0x110, 0x0A0, 0x040},
@@ -28,32 +39,38 @@ static const uint16_t marks[][9] = {
     {0, 0x27E, 0x349, 0x249, 0x269, 0x259, 0x249, 0x19F, 0},
     {0x0FE, 0x183, 0x1B3, 0x183, 0x1F3, 0x183, 0x1B3, 0x183, 0x0FE},
 };
+/* Precomputed wood-grain shade for every pixel of the lower screen. */
 static uint8_t grain[256 * 192];
+/* Eight shades used for the warm oak boards behind the interface. */
 static const uint16_t oak[8] = {
     RGB(10,5,3), RGB(12,6,3), RGB(13,7,4), RGB(14,8,4),
     RGB(15,8,4), RGB(16,9,5), RGB(17,10,5), RGB(20,12,6)
 };
+/* Darker wood palette used inside buttons and inset panels. */
 static const uint16_t walnut[8] = {
     SHADE, RGB(9,4,2), RGB(10,5,3), RGB(11,6,3),
     RGB(12,6,3), RGB(13,7,4), RGB(14,8,4), RGB(16,9,4)
 };
 
+/* Off-screen bitmap; it is copied to the lower screen after each UI redraw. */
 static uint16_t canvas[256 * 192] __attribute__((aligned(32)));
-static uint16_t *bottom;
-static unsigned journal_page;
-static bool storage_available;
-static unsigned save_notice_until;
-static const char *save_notice;
-static volatile unsigned clock_ticks;
-static bool at_title = true;
-static bool title_help;
-static bool has_checkpoint;
+static uint16_t *bottom;              /* Pointer to the lower-screen bitmap VRAM. */
+static unsigned journal_page;         /* Which location's eight fish the log shows. */
+static bool storage_available;        /* True when DLDI/FAT initialised successfully. */
+static unsigned save_notice_until;    /* Tick when the temporary save message expires. */
+static const char *save_notice;        /* Text displayed after a save or storage error. */
+static volatile unsigned clock_ticks; /* Updated by the DS timer callback. */
+static bool at_title = true;           /* True until the player starts a new/resumed game. */
+static bool title_help;                /* Whether the title's help page is open. */
+static bool has_checkpoint;            /* Controls START vs CONTINUE wording. */
 
+/* Timer interrupt callback: main loop consumes this monotonically increasing count. */
 static void clock_tick(void)
 {
     ++clock_ticks;
 }
 
+/* Fill an axis-aligned rectangle in the off-screen 256x192 bitmap. */
 static void rect(int x, int y, int w, int h, uint16_t c)
 {
     for (int j = y; j < y+h; ++j)
@@ -61,6 +78,7 @@ static void rect(int x, int y, int w, int h, uint16_t c)
             canvas[256*j+i] = c;
 }
 
+/* Draw small bitmap text using the 5x7 font data in font.h. */
 static void label(int x, int y, const char *s, unsigned scale, uint16_t c)
 {
     for (; *s && x + (int)(6*scale) <= 256; ++s, x += 6*scale) {
@@ -73,6 +91,7 @@ static void label(int x, int y, const char *s, unsigned scale, uint16_t c)
     }
 }
 
+/* Draw the larger all-caps pixel heading used for titles and section names. */
 static void title_label(int x, int y, const char *s, uint16_t c)
 {
     for (; *s && x < 246; ++s, x += 12) {
@@ -91,6 +110,7 @@ static void title_label(int x, int y, const char *s, uint16_t c)
     }
 }
 
+/* Draw one tiny pixel-art icon from the marks table. */
 static void mark(int x, int y, unsigned icon, int size, uint16_t c)
 {
     for (int row = 0; row < 9; ++row)
@@ -99,6 +119,7 @@ static void mark(int x, int y, unsigned icon, int size, uint16_t c)
                 rect(x+col*size,y+row*size,size,size,c);
 }
 
+/* Precompute a repeating wood-grain texture so drawing stays fast each frame. */
 static void prepare_grain(void)
 {
     for (int y = 0; y < 192; ++y)
@@ -116,6 +137,7 @@ static void prepare_grain(void)
         }
 }
 
+/* Fill a rectangle with the precomputed timber texture palette. */
 static void wood(int x, int y, int w, int h, const uint16_t *colors)
 {
     for (int row = y; row < y+h; ++row)
@@ -125,6 +147,7 @@ static void wood(int x, int y, int w, int h, const uint16_t *colors)
         }
 }
 
+/* Draw a small brass nail/rivet at a panel corner. */
 static void rivet(int x, int y)
 {
     rect(x,y,3,3,SHADE);
@@ -132,6 +155,7 @@ static void rivet(int x, int y)
     rect(x,y,1,1,GOLD);
 }
 
+/* Create the dark shadow, brass edge, and coloured face of a panel. */
 static void frame(int x, int y, int w, int h, uint16_t face)
 {
     rect(x,y,w,h,SHADE);
@@ -139,6 +163,7 @@ static void frame(int x, int y, int w, int h, uint16_t face)
     rect(x+2,y+2,w-4,h-4,face);
 }
 
+/* Draw a clickable-looking wood button; hit-testing happens in update(). */
 static void button(int x, int y, int w, int h, const char *s, uint16_t c)
 {
     frame(x,y,w,h,PANEL);
@@ -148,12 +173,14 @@ static void button(int x, int y, int w, int h, const char *s, uint16_t c)
     rivet(x+w-6,y+(h-3)/2);
 }
 
+/* Draw a horizontal progress/tension bar, clamped to its 154-pixel width. */
 static void meter(int x, int y, unsigned fill, uint16_t c)
 {
     rect(x,y,154,8,EDGE);
     rect(x,y,fill > 154 ? 154 : fill,8,c);
 }
 
+/* Draw the current fishing prompt and controls on the lower screen. */
 static void fishing_ui(const Game *g)
 {
     const Fish *f = &fish[g->target];
@@ -186,7 +213,7 @@ static void fishing_ui(const Game *g)
     case WAITING:
         title_label(15,70,"Waiting",INK);
         mark(199,66,HOOK_MARK,3,MUTED);
-        hint = "Watch the bobber for a bite.";
+        hint = "A fish shadow is swimming below.";
         action = "LINE IN THE WATER";
         color = MUTED;
         break;
@@ -209,11 +236,14 @@ static void fishing_ui(const Game *g)
         break;
     case RESULT:
         if (g->landed) {
-            static const char *const rarity[] = {"Common","Uncommon","Rare","Epic","Legendary"};
             char line[40];
             title_label(15,69,f->name,GOLD);
             mark(219,92,FISH_MARK,2,MINT);
-            snprintf(line,sizeof(line),"%s / %u coins%s",rarity[f->rarity],(unsigned)f->value,
+            static const char *const size_names[] = {"SMALL", "AVERAGE", "BIG"};
+            snprintf(line,sizeof(line),"%s %ucm / %u coins%s",
+                     size_names[g->target_size > 2 ? 1 : g->target_size],
+                     game_fish_length_cm(g->target,g->target_size),
+                     game_fish_sale_price(g->target,g->target_size),
                      g->first ? " / NEW!" : "");
             label(15,94,line,1,MINT);
             hint = "Added to today's catch.";
@@ -240,6 +270,7 @@ static void fishing_ui(const Game *g)
     }
 }
 
+/* Show all destinations in a compact illustrated travel list. */
 static void travel_ui(const Game *g)
 {
     for (unsigned i = 0; i < LOCATION_COUNT; ++i) {
@@ -248,32 +279,55 @@ static void travel_ui(const Game *g)
         if (open) snprintf(text,sizeof(text),"%s  /  %s",locations[i].name,
                            g->location == i ? "HERE" : "OPEN");
         else snprintf(text,sizeof(text),"%s  /  %u coins",locations[i].name,locations[i].fee);
-        button(8,42+i*15,240,14,text,open ? MINT : g->coins >= locations[i].fee ? GOLD : MUTED);
+        button(8,42+i*12,240,11,text,open ? MINT : g->coins >= locations[i].fee ? GOLD : MUTED);
     }
     button(8,166,240,20,g->daylight == DAY_TICKS ? "BACK TO MARKET  [B]" : "BACK  [B]",INK);
 }
 
+/*
+ * Draw a field-notebook page instead of the normal dark status panel. Each row
+ * records whether the species has been found, how many were caught, and the
+ * player's largest recorded specimen. Unknown species remain silhouettes in
+ * the catalogue as the text "Undiscovered".
+ */
 static void journal_ui(const Game *g)
 {
     char text[40];
-    snprintf(text,sizeof(text),"%s  %u/%u",locations[journal_page].name,g->discovered,FISH_COUNT);
-    label(10,44,text,1,GOLD);
+    frame(6,40,244,122,PAPER_INK);
+    rect(9,43,238,115,PAPER);
+    rect(9,43,238,2,BRASS);
+    rect(9,156,238,2,BRASS);
+    label(14,45,"FIELD NOTES  /  CATCH COLLECTION",1,LEAF);
+    snprintf(text,sizeof(text),"%s  %u/%u",locations[journal_page].name,
+             g->discovered,FISH_COUNT);
+    label(14,54,text,1,GOLD);
+
+    /* Thin ruled lines and alternating row tones make the list read like a log. */
     for (unsigned i = 0; i < FISH_PER_LOCATION; ++i) {
         unsigned index = journal_page*FISH_PER_LOCATION+i;
-        bool known = (g->collection & (UINT64_C(1)<<index)) != 0;
-        rect(8,57+13*i,240,12,PANEL);
-        if (known) mark(161,58+13*i,FISH_MARK,1,MINT);
-        label(13,59+13*i,known ? fish[index].name : "Undiscovered",1,known ? INK : MUTED);
+        bool known = game_fish_discovered(g,index);
+        int y = 68 + (int)i*10;
+        if (i % 2 == 0)
+            rect(12,y-1,232,9,RGB(24,23,17));
+        rect(12,y+8,232,1,PAPER_RULE);
         if (known) {
-            snprintf(text,sizeof(text),"%u coins",(unsigned)fish[index].value);
-            label(181,59+13*i,text,1,MINT);
+            mark(15,y,FISH_MARK,1,LEAF);
+            label(27,y+1,fish[index].name,1,PAPER_INK);
+            snprintf(text,sizeof(text),"x%u",(unsigned)g->catch_count[index]);
+            label(151,y+1,text,1,LEAF);
+            snprintf(text,sizeof(text),"BEST %ucm",(unsigned)g->best_size_cm[index]);
+            label(177,y+1,text,1,GOLD);
+        } else {
+            label(27,y+1,"Undiscovered",1,MUTED);
+            label(151,y+1,"--",1,MUTED);
+            label(177,y+1,"--",1,MUTED);
         }
     }
     button(8,166,65,20,"<  PREV",MUTED);
     button(78,166,100,20,"BACK  [B]",INK);
     button(183,166,65,20,"NEXT  >",MUTED);
 }
-
+/* Night market: sell the basket and buy the next rod or bait upgrade. */
 static void market_ui(const Game *g)
 {
     char text[40];
@@ -282,23 +336,24 @@ static void market_ui(const Game *g)
     snprintf(text,sizeof(text),"ROD   %s",rods[g->rod]);
     mark(10,74,ROD_MARK,1,GOLD);
     label(26,75,text,1,INK);
-    if (g->rod < MAX_GEAR)
+    if (g->rod < MAX_ROD)
         snprintf(text,sizeof(text),"%s / %u coins",rods[g->rod+1],rod_prices[g->rod]);
-    button(8,85,240,20,g->rod < MAX_GEAR ? text : "Rod fully upgraded",
-           g->rod < MAX_GEAR && g->coins >= rod_prices[g->rod] ? MINT : MUTED);
+    button(8,85,240,20,g->rod < MAX_ROD ? text : "Rod fully upgraded",
+           g->rod < MAX_ROD && g->coins >= rod_prices[g->rod] ? MINT : MUTED);
     snprintf(text,sizeof(text),"BAIT  %s",baits[g->bait]);
     mark(10,112,BAIT_MARK,1,GOLD);
     label(26,113,text,1,INK);
-    if (g->bait < MAX_GEAR)
+    if (g->bait < MAX_BAIT)
         snprintf(text,sizeof(text),"%s / %u coins",baits[g->bait+1],bait_prices[g->bait]);
-    button(8,123,240,20,g->bait < MAX_GEAR ? text : "Bait fully upgraded",
-           g->bait < MAX_GEAR && g->coins >= bait_prices[g->bait] ? MINT : MUTED);
+    button(8,123,240,20,g->bait < MAX_BAIT ? text : "Bait fully upgraded",
+           g->bait < MAX_BAIT && g->coins >= bait_prices[g->bait] ? MINT : MUTED);
     label(10,152,g->tick < save_notice_until ? save_notice :
           "Choose a spot or stay here tomorrow.",1,INK);
     button(8,166,88,20,"TRAVEL [X]",MINT);
     button(101,166,147,20,"NEXT DAY  [START]",GOLD);
 }
 
+/* Title and help screens shown before the player enters the game. */
 static void title_ui(void)
 {
     frame(8,8,240,96,PANEL);
@@ -306,10 +361,11 @@ static void title_ui(void)
     rivet(241,12);
     if (title_help) {
         title_label(24,20,"How to fish",INK);
-        label(22,45,"Look with D-pad or touch arrows.",1,INK);
-        label(22,58,"Cast into dark blue water.",1,INK);
-        label(22,71,"Tap again when a fish bites.",1,INK);
-        label(22,84,"Hold to reel. Release for slack.",1,MINT);
+        label(22,43,"Look with D-pad or touch arrows.",1,INK);
+        label(22,55,"Cast into dark blue water.",1,INK);
+        label(22,67,"Watch for a shadow under the float.",1,INK);
+        label(22,79,"Tap when the bobber shows a bite.",1,INK);
+        label(22,91,"Hold to reel. Release for slack.",1,MINT);
         button(8,113,240,32,"BACK  [B]",GOLD);
     } else {
         title_label(25,26,"Moonline",GOLD);
@@ -320,6 +376,7 @@ static void title_ui(void)
     }
 }
 
+/* Shared header plus the correct sub-screen for the current game mode. */
 static void active_ui(const Game *g)
 {
     char text[44];
@@ -349,6 +406,7 @@ static void active_ui(const Game *g)
     }
 }
 
+/* Paint the lower display into the back buffer, then copy it to VRAM. */
 static void draw_ui(const Game *g)
 {
     wood(0,0,256,192,oak);
@@ -358,6 +416,7 @@ static void draw_ui(const Game *g)
     dmaCopyHalfWords(3,canvas,bottom,sizeof(canvas));
 }
 
+/* Save now and show a short success/failure message in the fishing panel. */
 static void checkpoint_notice(Game *g, const char *success_text)
 {
     if (!storage_available) {
@@ -371,6 +430,7 @@ static void checkpoint_notice(Game *g, const char *success_text)
     save_notice_until = g->tick + 180;
 }
 
+/* Read controls, run menu actions, advance gameplay, and auto-save progress. */
 static void update(Game *g, unsigned elapsed)
 {
     static bool reel_touch;
@@ -417,15 +477,20 @@ static void update(Game *g, unsigned elapsed)
     bool press = (down & KEY_A) || (tap && reel_touch);
     bool hold = (held & KEY_A) || reel_touch;
     if (g->mode <= RESULT && g->mode != CASTING) {
+        /* Horizontal D-pad/touch movement turns the camera around the player. */
         int direction = (held & KEY_RIGHT) != 0;
         direction -= (held & KEY_LEFT) != 0;
         if (!direction) direction = aim_touch;
         if ((direction < 0 && g->aim > -AIM_LIMIT) ||
             (direction > 0 && g->aim < AIM_LIMIT))
             g->aim += direction;
+        /* Up adds camera tilt; scene.c subtracts tilt in glRotateX, so up looks up. */
         int vertical = (held & KEY_UP) != 0;
         vertical -= (held & KEY_DOWN) != 0;
         if (!vertical) vertical = tilt_touch;
+        /* The scene camera rotates by (12 - tilt), so reverse the input
+           sign here to make Up move the view up and Down move it down. */
+        vertical = -vertical;
         if ((vertical < 0 && g->tilt > -TILT_LIMIT) ||
             (vertical > 0 && g->tilt < TILT_LIMIT))
             g->tilt += vertical;
@@ -453,7 +518,7 @@ static void update(Game *g, unsigned elapsed)
         if (down & KEY_B || (tap && t.py >= 166))
             g->mode = g->daylight == DAY_TICKS ? MARKET : READY;
         else if (tap && t.py >= 42 && t.py < 162) {
-            unsigned destination = (unsigned)(t.py-42)/15;
+            unsigned destination = (unsigned)(t.py-42)/12;
             if (destination < LOCATION_COUNT && game_travel(g,destination)) {
                 music_update_location(g->location);
                 checkpoint_notice(g, "Travel saved.");
@@ -496,6 +561,7 @@ static void update(Game *g, unsigned elapsed)
     if (g->mode == READY && press)
         g->rng ^= g->tick + 0x468ad521u;
     if (!g->rng) g->rng = 1;
+    /* Save when a fight changes into a successful catch result. */
     Mode previous_mode = g->mode;
     game_step(g,press,hold);
 
@@ -510,17 +576,18 @@ static void update(Game *g, unsigned elapsed)
     }
 }
 
+/* Initialise graphics/audio/storage, then run the Nintendo DS frame loop. */
 int main(void)
 {
-    prepare_grain();
-    scene_init();
+    prepare_grain();             /* Build the UI timber texture once. */
+    scene_init();                 /* Configure the 3D top display. */
     videoSetModeSub(MODE_5_2D);
     vramSetBankC(VRAM_C_SUB_BG);
     int bg = bgInitSub(3,BgType_Bmp16,BgSize_B16_256x256,0,0);
     bottom = bgGetGfxPtr(bg);
     static Game game;
     game_init(&game,0x615f2311);
-    storage_available = save_open(&game);
+    storage_available = save_open(&game); /* Restore the newest valid save, if present. */
     has_checkpoint = save_has_checkpoint();
     music_init();
     music_update_location(game.location);
