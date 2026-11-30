@@ -1,3 +1,8 @@
+/*
+ * Small 5x7 and 5x5 bitmap glyph tables used by main.c.
+ * The arrays are pixel data: a set bit means that pixel should be painted.
+ * Edit these patterns only when intentionally changing the game's typeface.
+ */
 #ifndef FONT_H
 #define FONT_H
 #include <stdint.h>
