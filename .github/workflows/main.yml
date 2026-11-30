@@ -1,17 +1,18 @@
-name: Build Moonline NDS
+name: Build and Release Moonline NDS
 
 on:
   push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+    tags:
+      - 'v*' # Trigger on tags like v1.0.0, v1.2.3, etc.
 
 jobs:
-  build:
-    name: Build Game
+  build-and-release:
+    name: Build and Release Game
     runs-on: ubuntu-latest
     container:
       image: skylyrac/blocksds:slim-v1.13.1
+    permissions:
+      contents: write # Required to create a release
 
     steps:
       - name: Checkout repository
@@ -20,9 +21,8 @@ jobs:
       - name: Build with make
         run: make
 
-      - name: Upload NDS artifact
-        uses: actions/upload-artifact@v4
+      - name: Create Release and Upload Asset
+        uses: softprops/action-gh-release@v2
         with:
-          name: Moonline-nds
-          path: Moonline.nds
-          if-no-files-found: error
+          files: Moonline.nds # The file to upload to the release
+          generate_release_notes: true # Automatically generate release notes
