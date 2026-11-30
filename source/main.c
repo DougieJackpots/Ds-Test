@@ -5,6 +5,7 @@
  */
 #include <nds.h>
 #include <stdio.h>
+#include <string.h>
 #include "font.h"
 #include "game.h"
 #include "scene.h"
@@ -62,6 +63,10 @@ static const char *save_notice;        /* Text displayed after a save or storage
 static volatile unsigned clock_ticks; /* Updated by the DS timer callback. */
 static bool at_title = true;           /* True until the player starts a new/resumed game. */
 static bool title_help;                /* Whether the title's help page is open. */
+static bool title_code;                /* Whether the concealed title code panel is open. */
+static char title_code_input[5];       /* Four letters plus the C string terminator. */
+static unsigned title_code_length;
+static const char *title_code_message = "";
 static bool has_checkpoint;            /* Controls START vs CONTINUE wording. */
 
 /* Timer interrupt callback: main loop consumes this monotonically increasing count. */
@@ -196,7 +201,7 @@ static void fishing_ui(const Game *g)
         button(142,83,31,23,"^",GOLD);
         button(176,83,31,23,"v",GOLD);
         button(210,83,31,23,">",GOLD);
-        if (game_hotspot(g->location,game_aim_x(g))) {
+        if (game_hotspot(g,game_aim_x(g))) {
             hint = "Fish here! Cast into the patch.";
             color = GOLD;
         } else {
@@ -264,9 +269,9 @@ static void fishing_ui(const Game *g)
     label(46,144,action,1,color);
     rivet(240,146);
     if (g->mode == READY) {
-        button(8,167,78,20,"TRAVEL",MUTED);
-        button(89,167,78,20,"FISH LOG",MUTED);
-        button(170,167,78,20,"END DAY",GOLD);
+        /* The collection log is intentionally unavailable until night. */
+        button(8,167,88,20,"TRAVEL",MUTED);
+        button(160,167,88,20,"END DAY",GOLD);
     }
 }
 
@@ -301,12 +306,13 @@ static void journal_ui(const Game *g)
     snprintf(text,sizeof(text),"%s  %u/%u",locations[journal_page].name,
              g->discovered,FISH_COUNT);
     label(14,54,text,1,GOLD);
+    label(14,61,"TAP A CAUGHT FISH TO VIEW IT",1,LEAF);
 
     /* Thin ruled lines and alternating row tones make the list read like a log. */
     for (unsigned i = 0; i < FISH_PER_LOCATION; ++i) {
         unsigned index = journal_page*FISH_PER_LOCATION+i;
         bool known = game_fish_discovered(g,index);
-        int y = 68 + (int)i*10;
+        int y = 70 + (int)i*10;
         if (i % 2 == 0)
             rect(12,y-1,232,9,RGB(24,23,17));
         rect(12,y+8,232,1,PAPER_RULE);
@@ -327,6 +333,49 @@ static void journal_ui(const Game *g)
     button(78,166,100,20,"BACK  [B]",INK);
     button(183,166,65,20,"NEXT  >",MUTED);
 }
+
+/* Display one caught fish as a quiet 3D specimen in the upper-screen scene. */
+static void fish_view_ui(const Game *g)
+{
+    char text[40];
+    unsigned index = g->target < FISH_COUNT ? g->target : 0;
+    frame(8,44,240,104,PAPER_INK);
+    rect(10,46,236,100,PAPER);
+    rect(10,46,236,2,BRASS);
+    title_label(18,55,fish[index].name,GOLD);
+    snprintf(text,sizeof(text),"CAUGHT  %u TIMES",(unsigned)g->catch_count[index]);
+    label(18,76,text,1,PAPER_INK);
+    snprintf(text,sizeof(text),"PERSONAL BEST  %ucm",(unsigned)g->best_size_cm[index]);
+    label(18,90,text,1,LEAF);
+    snprintf(text,sizeof(text),"AVERAGE VALUE  %u COINS",(unsigned)fish[index].value);
+    label(18,104,text,1,PAPER_INK);
+    label(18,126,"A LITTLE MEMORY FROM YOUR CATCHES",1,LEAF);
+    button(8,166,240,20,"BACK TO FIELD NOTES  [B]",GOLD);
+}
+
+/* A small letter pad is opened from the title emblem; typed characters stay masked. */
+static void title_code_ui(void)
+{
+    static const char letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    char masked[16] = "CODE: ";
+    for (unsigned i = 0; i < title_code_length && i < 4; ++i)
+        masked[6+i] = '*';
+    masked[6 + (title_code_length < 4 ? title_code_length : 4)] = '\0';
+
+    frame(8,8,240,176,PANEL);
+    title_label(18,16,"ENTER CODE",GOLD);
+    label(18,33,masked,1,MINT);
+    label(104,33,title_code_message,1,GOLD);
+    for (unsigned i = 0; i < 26; ++i) {
+        unsigned row = i / 6, col = i % 6;
+        char key[2] = {letters[i], '\0'};
+        button(11+(int)col*39,49+(int)row*19,36,17,key,MINT);
+    }
+    button(9,153,72,24,"DEL",MUTED);
+    button(91,153,72,24,"OK",GOLD);
+    button(173,153,74,24,"BACK",MUTED);
+}
+
 /* Night market: sell the basket and buy the next rod or bait upgrade. */
 static void market_ui(const Game *g)
 {
@@ -349,13 +398,18 @@ static void market_ui(const Game *g)
            g->bait < MAX_BAIT && g->coins >= bait_prices[g->bait] ? MINT : MUTED);
     label(10,152,g->tick < save_notice_until ? save_notice :
           "Choose a spot or stay here tomorrow.",1,INK);
-    button(8,166,88,20,"TRAVEL [X]",MINT);
-    button(101,166,147,20,"NEXT DAY  [START]",GOLD);
+    button(8,166,76,20,"TRAVEL [X]",MINT);
+    button(88,166,76,20,"FISH LOG [Y]",GOLD);
+    button(168,166,80,20,"NEXT DAY",GOLD);
 }
 
 /* Title and help screens shown before the player enters the game. */
 static void title_ui(void)
 {
+    if (title_code) {
+        title_code_ui();
+        return;
+    }
     frame(8,8,240,96,PANEL);
     rivet(12,12);
     rivet(241,12);
@@ -385,10 +439,11 @@ static void active_ui(const Game *g)
     rivet(246,5);
     const char *title = g->mode == MARKET ? "Night Market" :
                         g->mode == TRAVEL ? "Travel Map" :
-                        g->mode == JOURNAL ? "Fish Log" : locations[g->location].name;
+                        g->mode == JOURNAL ? "Fish Log" :
+                        g->mode == FISH_VIEWER ? "Specimen Viewer" : locations[g->location].name;
     title_label(13,7,title,INK);
     mark(229,10,g->mode == MARKET ? COIN_MARK : g->mode == TRAVEL ? MAP_MARK :
-         g->mode == JOURNAL ? LOG_MARK : FISH_MARK,1,GOLD);
+         (g->mode == JOURNAL || g->mode == FISH_VIEWER) ? LOG_MARK : FISH_MARK,1,GOLD);
     unsigned seconds = (DAY_TICKS - g->daylight + CLOCK_HZ - 1) / CLOCK_HZ;
     if (g->daylight == DAY_TICKS)
         snprintf(text,sizeof(text),"DAY %u   NIGHT",g->day);
@@ -401,6 +456,7 @@ static void active_ui(const Game *g)
     switch (g->mode) {
     case MARKET: market_ui(g); break;
     case JOURNAL: journal_ui(g); break;
+    case FISH_VIEWER: fish_view_ui(g); break;
     case TRAVEL: travel_ui(g); break;
     default: fishing_ui(g); break;
     }
@@ -430,6 +486,31 @@ static void checkpoint_notice(Game *g, const char *success_text)
     save_notice_until = g->tick + 180;
 }
 
+/* Validate the concealed four-letter title entry and checkpoint the result. */
+static void accept_title_code(Game *g)
+{
+    title_code_input[title_code_length] = '\0';
+    if (title_code_length == 4 && strcmp(title_code_input, "MULA") == 0) {
+        /* Give the player the combined budget needed to unlock every destination. */
+        unsigned all_destination_fees = 0;
+        for (unsigned i = 0; i < LOCATION_COUNT; ++i)
+            all_destination_fees += locations[i].fee;
+        if (g->coins < all_destination_fees)
+            g->coins = all_destination_fees;
+        title_code_message = "ACCEPTED";
+        if (storage_available) {
+            if (save_checkpoint(g))
+                has_checkpoint = true;
+            else
+                title_code_message = "SAVE FAILED";
+        }
+    } else {
+        title_code_message = "NOT RECOGNISED";
+    }
+    title_code_length = 0;
+    title_code_input[0] = '\0';
+}
+
 /* Read controls, run menu actions, advance gameplay, and auto-save progress. */
 static void update(Game *g, unsigned elapsed)
 {
@@ -457,9 +538,41 @@ static void update(Game *g, unsigned elapsed)
         }
     }
     if (at_title) {
-        if (title_help) {
+        if (title_code) {
+            if (down & KEY_B) {
+                title_code = false;
+                title_code_message = "";
+            } else if (tap && t.py >= 49 && t.py < 144 && t.px >= 11 && t.px < 245) {
+                unsigned row = (unsigned)(t.py - 49) / 19;
+                unsigned col = (unsigned)(t.px - 11) / 39;
+                unsigned letter = row * 6 + col;
+                if (col < 6 && row < 5 && letter < 26 && title_code_length < 4) {
+                    title_code_input[title_code_length++] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[letter];
+                    title_code_input[title_code_length] = '\0';
+                    title_code_message = "";
+                }
+            } else if (tap && t.py >= 153 && t.py < 181) {
+                if (t.px >= 9 && t.px < 81) {
+                    if (title_code_length) {
+                        --title_code_length;
+                        title_code_input[title_code_length] = '\0';
+                    }
+                } else if (t.px >= 91 && t.px < 163) {
+                    accept_title_code(g);
+                } else if (t.px >= 173 && t.px < 247) {
+                    title_code = false;
+                    title_code_message = "";
+                }
+            }
+        } else if (title_help) {
             if ((down & (KEY_B | KEY_A)) || (tap && t.py >= 113 && t.py < 145))
                 title_help = false;
+        } else if (tap && t.px >= 184 && t.px < 232 && t.py >= 16 && t.py < 60) {
+            /* The small title emblem opens the unadvertised letter-entry panel. */
+            title_code = true;
+            title_code_length = 0;
+            title_code_input[0] = '\0';
+            title_code_message = "";
         } else if (tap && t.py >= 151 && t.py < 183) {
             title_help = true;
         } else if ((down & (KEY_START | KEY_A)) || (tap && t.py >= 113 && t.py < 145)) {
@@ -476,6 +589,13 @@ static void update(Game *g, unsigned elapsed)
     }
     bool press = (down & KEY_A) || (tap && reel_touch);
     bool hold = (held & KEY_A) || reel_touch;
+    if (g->mode == FISH_VIEWER) {
+        /* The specimen display is deliberately still: only the back action works. */
+        if ((down & KEY_B) || (tap && t.py >= 166))
+            g->mode = JOURNAL;
+        ++g->tick; /* The upper-screen fish uses this tick to wriggle its tail. */
+        return;
+    }
     if (g->mode <= RESULT && g->mode != CASTING) {
         /* Horizontal D-pad/touch movement turns the camera around the player. */
         int direction = (held & KEY_RIGHT) != 0;
@@ -497,16 +617,13 @@ static void update(Game *g, unsigned elapsed)
     }
     switch (g->mode) {
     case READY:
-        if (down & KEY_START || (tap && t.py >= 167 && t.px >= 170)) {
+        if (down & KEY_START || (tap && t.py >= 167 && t.px >= 160)) {
             game_end_day(g);
             checkpoint_notice(g, "Night market. Progress saved.");
         }
-        else if (down & KEY_X || (tap && t.py >= 167 && t.px < 89))
+        else if (down & KEY_X || (tap && t.py >= 167 && t.px < 96))
             g->mode = TRAVEL;
-        else if (down & KEY_Y || (tap && t.py >= 167 && t.px < 170)) {
-            journal_page = g->location;
-            g->mode = JOURNAL;
-        }
+        /* The fish log is a night-time activity and has no daytime button. */
         break;
     case RESULT:
         if (press) {
@@ -528,18 +645,31 @@ static void update(Game *g, unsigned elapsed)
         break;
     case JOURNAL:
         if (down & KEY_B || (tap && t.py >= 166 && t.px >= 78 && t.px < 183))
-            g->mode = READY;
+            g->mode = MARKET;
         else if (down & KEY_LEFT || (tap && t.py >= 166 && t.px < 78))
             journal_page = (journal_page+LOCATION_COUNT-1)%LOCATION_COUNT;
         else if (down & KEY_RIGHT || (tap && t.py >= 166 && t.px >= 183))
             journal_page = (journal_page+1)%LOCATION_COUNT;
+        else if (tap && t.py >= 70 && t.py < 150 && t.px >= 12 && t.px < 244) {
+            unsigned row = (unsigned)(t.py - 70) / 10;
+            unsigned index = journal_page * FISH_PER_LOCATION + row;
+            if (row < FISH_PER_LOCATION && game_fish_discovered(g,index)) {
+                g->target = index;
+                g->target_size = 1;
+                g->age = 0;
+                g->mode = FISH_VIEWER;
+            }
+        }
         press = false;
         break;
     case MARKET:
-        if (down & KEY_START || (tap && t.py >= 166 && t.px >= 101)) {
+        if (down & KEY_START || (tap && t.py >= 166 && t.px >= 168)) {
             game_start_day(g);
             checkpoint_notice(g, "New day. Progress saved.");
-        } else if (down & KEY_X || (tap && t.py >= 166 && t.px < 96))
+        } else if (down & KEY_Y || (tap && t.py >= 166 && t.px >= 88 && t.px < 164)) {
+            journal_page = g->location;
+            g->mode = JOURNAL;
+        } else if (down & KEY_X || (tap && t.py >= 166 && t.px < 84))
             g->mode = TRAVEL;
         else if (tap && t.py >= 44 && t.py < 68) {
             if (g->basket_count) {

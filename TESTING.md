@@ -44,3 +44,23 @@ Still required on a machine with BlocksDS and Wonderful Toolchain:
 These checks do not replace an in-emulator or on-hardware visual test. The
 BlocksDS/Wonderful ARM toolchain is not installed here, so no new `.nds` ROM
 has been built in this environment.
+
+## Daily pools, night log, and bobber follow-up
+
+- `game.c` compiled with host GCC using `-std=c11 -Wall -Wextra -Wpedantic -Werror`.
+- Daily pool layout tests passed for all 10 locations over 12 in-game days. The
+  test checked that each pool changes on the next day, remains inside the
+  casting range, and that the visual/casting hotspot helper agrees on centres.
+- `main.c`, `scene.c`, `save.c`, and `music.c` passed host GCC syntax checks
+  with lightweight libnds/FAT stubs and warnings treated as errors.
+- Source checks confirmed the day menu no longer exposes the Fish Log, the
+  Night Market opens it, and a caught row selects the `FISH_VIEWER` mode.
+- The specimen scene uses the recorded best catch size, full fish colours, and
+  an animated tail/body offset; viewer input returns to the journal without
+  applying camera or fishing controls.
+- Bobber geometry was repositioned around the water plane and its bite motion
+  now dips down. This was code-reviewed but still needs visual confirmation on
+  an emulator or DS.
+
+The updated project has not been built into a new `.nds` ROM here because the
+BlocksDS and Wonderful Toolchain executables are unavailable in this container.

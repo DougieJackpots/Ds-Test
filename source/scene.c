@@ -438,7 +438,7 @@ void scene_draw(const Game *g)
         const uint8_t shallows[] = {3,11,21}, deep[] = {2,6,15};
         const float radius = HOTSPOT_RADIUS * .01f;
         for (unsigned i = 0; i < HOTSPOT_COUNT; ++i) {
-            float x = hotspots[g->location][i] * .01f;
+            float x = game_hotspot_x(g, i) * .01f;
             tint(shallows,0);
             patch(x,.020f,radius+.12f,.52f);
             tint(deep,0);
@@ -452,7 +452,7 @@ void scene_draw(const Game *g)
         if (g->mode == READY) {
             int aim = game_aim_x(g);
             float x = aim * .01f;
-            if (game_hotspot(g->location,aim)) color(31,25,10);
+            if (game_hotspot(g,aim)) color(31,25,10);
             else color(25,29,27);
             flat(x-.24f,.045f,-1.45f,.10f,.052f);
             flat(x+.24f,.045f,-1.45f,.10f,.052f);
@@ -546,6 +546,7 @@ void scene_draw(const Game *g)
                 round_shape(x-.12f,.46f,z,.15f,.28f,.15f,steam);
         }
     }
+    if (g->mode != FISH_VIEWER) {
     /*
      * Wider dock deck plus four long support posts. The posts continue below
      * the water plane so the platform remains visibly attached to the shore
@@ -575,7 +576,8 @@ void scene_draw(const Game *g)
         const uint8_t float_red[] = {28,5,7}, float_white[] = {30,30,24};
         int wave = (int)(g->tick % 32);
         if (wave > 16) wave = 32-wave;
-        float bob = wave*.006f;
+        /* The float gently bobs around the waterline instead of hovering above it. */
+        float bob = wave*.0018f;
         float x = g->cast_x * .01f;
         float z = -1.45f;
         if (g->mode == CASTING) {
@@ -583,15 +585,16 @@ void scene_draw(const Game *g)
             z = tip.z + (z-tip.z)*cast;
             bob = (tip.y-.16f)*(1-cast) + 1.35f*flick;
         }
-        if (g->mode == BITE) bob += .13f;
-        round_shape(x,.08f+bob,z,.125f,.109f,.125f,float_white);
-        round_shape(x,.151f+bob,z,.10f,.094f,.10f,float_red);
+        if (g->mode == BITE) bob -= .035f;
+        /* The white body straddles the water plane; only the red cap sits above it. */
+        round_shape(x,-.010f+bob,z,.095f,.070f,.095f,float_white);
+        round_shape(x,.047f+bob,z,.068f,.047f,.068f,float_red);
         color(24,25,19);
-        beam(tip,(Point){x,.24f+bob,z},.013f);
+        beam(tip,(Point){x,.105f+bob,z},.013f);
         if (g->mode != CASTING) {
             tint(p->water,11);
-            flat(x-.24f,.041f,z+.16f,.18f+bob,.025f);
-            flat(x+.26f,.041f,z-.10f,.15f+bob,.018f);
+            flat(x-.24f,.006f,z+.16f,.18f+bob,.018f);
+            flat(x+.26f,.006f,z-.10f,.15f+bob,.014f);
         }
     }
     if (g->mode == RESULT && g->landed) {
@@ -617,6 +620,32 @@ void scene_draw(const Game *g)
     beam(handle,joint,.075f);
     tint(rod_shafts[rod_style],0);
     beam(joint,tip,.034f);
+    } else {
+        /* A caught specimen gets a quiet, close-up display at night. Only its
+           tail and body sway; the player cannot steer or interact while viewing. */
+        unsigned index = g->target < FISH_COUNT ? g->target : 0;
+        int tail_cycle = (int)((g->tick / 3) % 17) - 8;
+        float phase = tail_cycle * .045f;
+        float bob = ((int)((g->tick / 8) % 5) - 2) * .018f;
+        float specimen_scale = 1.72f;
+        unsigned average_cm = game_fish_average_cm(index);
+        if (average_cm && g->best_size_cm[index]) {
+            specimen_scale *= (float)g->best_size_cm[index] / (float)average_cm;
+            if (specimen_scale < 1.25f) specimen_scale = 1.25f;
+            if (specimen_scale > 1.95f) specimen_scale = 1.95f;
+        }
+        unsigned scene_shade = shade;
+        shade = 0; /* Show the caught fish in its full saved colour, even at night. */
+        fish_model(&fish[index],index,0.0f,1.02f+bob,1.02f,phase,specimen_scale,false);
+        /* A few slow bubbles make the specimen display feel like a little tank. */
+        const uint8_t bubble[] = {17,24,27};
+        for (unsigned i = 0; i < 3; ++i) {
+            float bx = -.78f + i*.76f;
+            float by = .26f + ((g->tick/5 + i*7) % 19) * .045f;
+            round_shape(bx,by,.78f,.035f,.035f,.035f,bubble);
+        }
+        shade = scene_shade;
+    }
 
     glEnd();
     glFlush(0);

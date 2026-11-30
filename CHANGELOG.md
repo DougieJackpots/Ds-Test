@@ -17,6 +17,13 @@
   horizontal and 8 degrees vertical), which keep the view inside the original
   scene framing, and restored stronger rod-position compensation so the rod
   tracks the player's foreground view while turning.
+- Deep-blue casting pools now shift to a new, reproducible arrangement each day;
+  the visible patches and casting checks use the same saved-day layout.
+- The bobber now straddles the water surface, dips beneath it on a bite, and
+  creates ripples at the waterline rather than hovering above the sea.
+- The Fish Log is now available only at night. Selecting a caught species opens
+  a quiet full-colour 3D specimen view with a swimming tail animation; movement
+  and fishing controls are locked until the player returns to the log.
 
 ## Saving and compatibility
 

@@ -176,13 +176,41 @@ int game_aim_x(const Game *g)
     return g->aim * 15;
 }
 
-/* Return true when the cast point overlaps one of the location's fishing spots. */
-bool game_hotspot(unsigned location, int x)
+/*
+ * Each row is a different daily arrangement of the three deep-water pools.
+ * The offsets are deliberately modest: pools move far enough to feel new, but
+ * remain inside the player's normal camera/casting range. The day and location
+ * select the layout, so the same save always reproduces the same pool positions.
+ */
+static const int daily_hotspot_translation[6] = {-42, -28, -14, 14, 28, 42};
+static const int daily_hotspot_variation[6][HOTSPOT_COUNT] = {
+    { 0,  4, -4},
+    { 4,  0, -4},
+    { 4, -4,  0},
+    { 0, -4,  4},
+    {-4,  0,  4},
+    {-4,  4,  0}
+};
+
+/* Return one pool's current world-space centre in hundredths of a unit. */
+int game_hotspot_x(const Game *g, unsigned hotspot_index)
 {
-    if (location >= LOCATION_COUNT)
+    if (!g || g->location >= LOCATION_COUNT || hotspot_index >= HOTSPOT_COUNT)
+        return 0;
+
+    unsigned day_layout = ((g->day ? g->day : 1) - 1 + g->location * 2) % 6;
+    return hotspots[g->location][hotspot_index] +
+           daily_hotspot_translation[day_layout] +
+           daily_hotspot_variation[day_layout][hotspot_index];
+}
+
+/* Return true when the cast point overlaps a pool in this day's arrangement. */
+bool game_hotspot(const Game *g, int x)
+{
+    if (!g || g->location >= LOCATION_COUNT)
         return false;
     for (unsigned i = 0; i < HOTSPOT_COUNT; ++i) {
-        int offset = x - hotspots[location][i];
+        int offset = x - game_hotspot_x(g, i);
         if (offset >= -HOTSPOT_RADIUS && offset <= HOTSPOT_RADIUS)
             return true;
     }
@@ -260,7 +288,7 @@ void game_step(Game *g, bool press, bool hold)
             break;
 
         g->cast_x = game_aim_x(g);
-        bool hotspot = game_hotspot(g->location, g->cast_x);
+        bool hotspot = game_hotspot(g, g->cast_x);
         g->target = choose_fish(g, hotspot);
 
         /* Fish sizes are random per encounter: 28% small, 58% average, 14% big. */

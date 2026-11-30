@@ -228,6 +228,28 @@ The vertical input is corrected: Up looks up and Down looks down. Horizontal
 look remains left/right. Test the full allowed pan after changing the camera;
 the original water, bank, and cloud placement is designed around these limits.
 
+
+## Daily deep-water pools and the night specimen viewer
+
+The three dark-blue casting pools now use a layout derived from the current day
+and location. `game_hotspot_x()` returns the current centre for one pool, and
+both `scene.c` and `game_hotspot()` use that same function. This is important:
+the visible patch and the casting check must always agree. Because the layout is
+derived from `g->day`, it stays the same after loading a save and changes when
+`game_start_day()` advances to the next day.
+
+The Fish Log is a night activity. During the day, its button is hidden and the
+Y button does not open it. At night, open it from the Night Market. Tap a fish
+that you have caught to enter `FISH_VIEWER`. That mode locks camera and fishing
+input; only the back action returns to the journal. `scene.c` draws the caught
+species in full colour, animates its tail and gently bobs it. The model scale is
+based on the largest recorded size for that species.
+
+The bobber is positioned relative to the water plane in `scene.c`. Its pale body
+straddles the water surface, its red cap remains visible, and the BITE state
+pushes the float down into the water. The ripple shapes are drawn close to the
+surface rather than high above it.
+
 ## 10. Saving and older save files
 
 The game writes two files on the FAT volume:

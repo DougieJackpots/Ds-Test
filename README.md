@@ -14,7 +14,7 @@ the controls, travel map, Fish Log, and night market.
 3. Hold A to reel. Release when tension gets high so the line can relax.
 4. A day lasts ten in-game minutes. At night, sell the basket and buy upgrades.
 5. Unlock new destinations with coins. Each of the ten locations has eight
-   collectible fish.
+   collectible fish. Deep-blue fishing pools move to a new layout each day.
 
 ## What's in this edition
 
@@ -28,8 +28,12 @@ the controls, travel map, Fish Log, and night market.
   largest recorded length.
 - Seven visibly different rod colour styles and five bait levels, with revised
   travel and upgrade prices.
-- A parchment field-notebook Fish Log, scattered Willow Pond lily pads, a wider
-  supported dock, and restored camera limits to keep the original pond framing.
+- A parchment field-notebook Fish Log that opens at night, with tappable caught
+  species and an animated full-colour 3D specimen view.
+- Deep-blue casting pools change position each day, and the bobber now sits in
+  the water and dips below the surface when a fish bites.
+- Scattered Willow Pond lily pads, a wider supported dock, and restored camera
+  limits to keep the original pond framing.
 - The previous vertical control correction, optional Maxmod music, and
   two-slot checksummed saving are preserved.
 

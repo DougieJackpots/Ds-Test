@@ -58,7 +58,8 @@ typedef enum {
     RESULT,
     TRAVEL,
     MARKET,
-    JOURNAL
+    JOURNAL,
+    FISH_VIEWER
 } Mode;
 
 /* Static information shared by every individual of a species. */
@@ -123,7 +124,8 @@ unsigned game_fish_average_cm(unsigned fish_index);
 
 /* Camera/casting helpers shared by input handling and the 3D scene. */
 int game_aim_x(const Game *g);
-bool game_hotspot(unsigned location, int x);
+int game_hotspot_x(const Game *g, unsigned hotspot_index);
+bool game_hotspot(const Game *g, int x);
 
 /* Advance fishing by one video frame. press is a new action; hold is held A. */
 void game_step(Game *g, bool press, bool hold);
