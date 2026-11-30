@@ -4,6 +4,7 @@
 #include "game.h"
 #include "scene.h"
 #include "save.h"
+#include "music.h"
 
 #define RGB(r,g,b) (BIT(15) | RGB15(r,g,b))
 #define INK RGB(31,29,22)
@@ -212,7 +213,7 @@ static void fishing_ui(const Game *g)
             char line[40];
             title_label(15,69,f->name,GOLD);
             mark(219,92,FISH_MARK,2,MINT);
-            snprintf(line,sizeof(line),"%s / %u coins%s",rarity[f->rarity],f->value,
+            snprintf(line,sizeof(line),"%s / %u coins%s",rarity[f->rarity],(unsigned)f->value,
                      g->first ? " / NEW!" : "");
             label(15,94,line,1,MINT);
             hint = "Added to today's catch.";
@@ -247,7 +248,7 @@ static void travel_ui(const Game *g)
         if (open) snprintf(text,sizeof(text),"%s  /  %s",locations[i].name,
                            g->location == i ? "HERE" : "OPEN");
         else snprintf(text,sizeof(text),"%s  /  %u coins",locations[i].name,locations[i].fee);
-        button(8,43+i*20,240,18,text,open ? MINT : g->coins >= locations[i].fee ? GOLD : MUTED);
+        button(8,42+i*15,240,14,text,open ? MINT : g->coins >= locations[i].fee ? GOLD : MUTED);
     }
     button(8,166,240,20,g->daylight == DAY_TICKS ? "BACK TO MARKET  [B]" : "BACK  [B]",INK);
 }
@@ -264,7 +265,7 @@ static void journal_ui(const Game *g)
         if (known) mark(161,58+13*i,FISH_MARK,1,MINT);
         label(13,59+13*i,known ? fish[index].name : "Undiscovered",1,known ? INK : MUTED);
         if (known) {
-            snprintf(text,sizeof(text),"%u coins",fish[index].value);
+            snprintf(text,sizeof(text),"%u coins",(unsigned)fish[index].value);
             label(181,59+13*i,text,1,MINT);
         }
     }
@@ -292,7 +293,8 @@ static void market_ui(const Game *g)
         snprintf(text,sizeof(text),"%s / %u coins",baits[g->bait+1],bait_prices[g->bait]);
     button(8,123,240,20,g->bait < MAX_GEAR ? text : "Bait fully upgraded",
            g->bait < MAX_GEAR && g->coins >= bait_prices[g->bait] ? MINT : MUTED);
-    label(10,152,"Choose a spot or stay here tomorrow.",1,INK);
+    label(10,152,g->tick < save_notice_until ? save_notice :
+          "Choose a spot or stay here tomorrow.",1,INK);
     button(8,166,88,20,"TRAVEL [X]",MINT);
     button(101,166,147,20,"NEXT DAY  [START]",GOLD);
 }
@@ -356,13 +358,28 @@ static void draw_ui(const Game *g)
     dmaCopyHalfWords(3,canvas,bottom,sizeof(canvas));
 }
 
+static void checkpoint_notice(Game *g, const char *success_text)
+{
+    if (!storage_available) {
+        save_notice = "No save storage detected.";
+    } else if (save_checkpoint(g)) {
+        has_checkpoint = true;
+        save_notice = success_text;
+    } else {
+        save_notice = "Save failed. Check SD storage.";
+    }
+    save_notice_until = g->tick + 180;
+}
+
 static void update(Game *g, unsigned elapsed)
 {
     static bool reel_touch;
     static int aim_touch, tilt_touch;
+    static unsigned last_autosave_tick;
     scanKeys();
     if (!at_title && game_clock(g,elapsed)) {
         reel_touch = false;
+        checkpoint_notice(g, "Nightfall. Progress saved.");
         return;
     }
     unsigned down = keysDown(), held = keysHeld();
@@ -415,8 +432,10 @@ static void update(Game *g, unsigned elapsed)
     }
     switch (g->mode) {
     case READY:
-        if (down & KEY_START || (tap && t.py >= 167 && t.px >= 170))
+        if (down & KEY_START || (tap && t.py >= 167 && t.px >= 170)) {
             game_end_day(g);
+            checkpoint_notice(g, "Night market. Progress saved.");
+        }
         else if (down & KEY_X || (tap && t.py >= 167 && t.px < 89))
             g->mode = TRAVEL;
         else if (down & KEY_Y || (tap && t.py >= 167 && t.px < 170)) {
@@ -433,8 +452,13 @@ static void update(Game *g, unsigned elapsed)
     case TRAVEL:
         if (down & KEY_B || (tap && t.py >= 166))
             g->mode = g->daylight == DAY_TICKS ? MARKET : READY;
-        else if (tap && t.py >= 43 && t.py < 163)
-            game_travel(g,(t.py-43)/20);
+        else if (tap && t.py >= 42 && t.py < 162) {
+            unsigned destination = (unsigned)(t.py-42)/15;
+            if (destination < LOCATION_COUNT && game_travel(g,destination)) {
+                music_update_location(g->location);
+                checkpoint_notice(g, "Travel saved.");
+            }
+        }
         press = false;
         break;
     case JOURNAL:
@@ -449,14 +473,21 @@ static void update(Game *g, unsigned elapsed)
     case MARKET:
         if (down & KEY_START || (tap && t.py >= 166 && t.px >= 101)) {
             game_start_day(g);
-            save_notice = storage_available && save_checkpoint(g) ? "New day. Progress saved." :
-                          storage_available ? "New day. Save write failed." : "New day. No save storage.";
-            save_notice_until = g->tick + 180;
+            checkpoint_notice(g, "New day. Progress saved.");
         } else if (down & KEY_X || (tap && t.py >= 166 && t.px < 96))
             g->mode = TRAVEL;
-        else if (tap && t.py >= 44 && t.py < 68) game_sell(g);
-        else if (tap && t.py >= 85 && t.py < 105) game_buy(g,false);
-        else if (tap && t.py >= 123 && t.py < 143) game_buy(g,true);
+        else if (tap && t.py >= 44 && t.py < 68) {
+            if (g->basket_count) {
+                game_sell(g);
+                checkpoint_notice(g, "Catch sold. Progress saved.");
+            }
+        } else if (tap && t.py >= 85 && t.py < 105) {
+            if (game_buy(g,false))
+                checkpoint_notice(g, "Rod upgrade saved.");
+        } else if (tap && t.py >= 123 && t.py < 143) {
+            if (game_buy(g,true))
+                checkpoint_notice(g, "Bait upgrade saved.");
+        }
         press = false;
         break;
     default:
@@ -465,7 +496,18 @@ static void update(Game *g, unsigned elapsed)
     if (g->mode == READY && press)
         g->rng ^= g->tick + 0x468ad521u;
     if (!g->rng) g->rng = 1;
+    Mode previous_mode = g->mode;
     game_step(g,press,hold);
+
+    /* Persist each completed catch (including new species) immediately. */
+    if (previous_mode != RESULT && g->mode == RESULT && g->landed)
+        checkpoint_notice(g, "Catch saved to your log.");
+
+    /* Also checkpoint a quiet fishing session every 30 seconds. */
+    if (g->mode == READY && g->tick - last_autosave_tick >= 1800) {
+        checkpoint_notice(g, "Progress saved.");
+        last_autosave_tick = g->tick;
+    }
 }
 
 int main(void)
@@ -479,7 +521,9 @@ int main(void)
     static Game game;
     game_init(&game,0x615f2311);
     storage_available = save_open(&game);
-    has_checkpoint = game.day > 1;
+    has_checkpoint = save_has_checkpoint();
+    music_init();
+    music_update_location(game.location);
     timerStart(2,ClockDivider_1024,TIMER_FREQ_1024(CLOCK_HZ),clock_tick);
     unsigned last_clock = clock_ticks;
     while (true) {

@@ -1,0 +1,1 @@
+`Moonline-original.nds` is the unmodified ROM supplied with the original archive. It does not contain the source changes described in the updated README. Build the updated source with `make` to create a new `Moonline.nds` in the project root.

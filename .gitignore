@@ -1,2 +1,5 @@
 /build/
 /Moonline.nds
+/source/soundbank.h
+*.sav
+/downloads/Moonline.nds

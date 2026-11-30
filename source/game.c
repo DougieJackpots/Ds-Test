@@ -7,12 +7,15 @@ const Location locations[LOCATION_COUNT] = {
     {"Lantern Reef", "CORAL & DEEP WATER", 150, {17,13,26}, {5,10,23}, {12,8,19}, {27,10,22}},
     {"Frostglass Lake", "ICEBERGS & AURORA", 245, {8,14,24}, {6,19,25}, {19,24,29}, {14,24,29}},
     {"Moon Sea", "THE SEA OF TRANQUILITY", 400, {2,3,8}, {11,9,21}, {15,15,20}, {23,20,30}},
+    {"Mosslight Marsh", "CYPRESS & FIREFLIES", 600, {10,19,18}, {4,15,15}, {10,15,10}, {18,25,13}},
+    {"Emberfall Caldera", "ASH & FLOWING LAVA", 850, {25,10,7}, {12,7,14}, {8,7,7}, {31,13,4}},
 };
 
 /* Centers are in hundredths of a world unit, matching the cast range. */
 const int hotspots[LOCATION_COUNT][HOTSPOT_COUNT] = {
     {-310, -102, 278}, {-278, 105, 323}, {-329, -110, 219},
     {-242, 83, 337}, {-330, -65, 250}, {-262, 116, 312},
+    {-308, -82, 274}, {-322, 94, 309},
 };
 
 int game_aim_x(const Game *g)
@@ -55,6 +58,14 @@ const Fish fish[FISH_COUNT] = {
     {"Orbit Oscar", 94,1,7,0,17,15,28}, {"Meteor Mackerel", 103,1,8,1,29,13,8},
     {"Crater Crab", 128,2,8,3,31,17,25}, {"Stardust Eel", 146,2,9,2,23,20,31},
     {"Eclipse Ray", 178,3,10,3,15,12,28}, {"Lunar Leviathan", 240,4,11,2,30,25,31},
+    {"Bog Minnow", 88,0,7,1,14,23,17}, {"Firefly Tetra", 96,0,7,0,27,29,12},
+    {"Silt Loach", 118,1,8,2,17,16,9}, {"Ghost Carp", 135,1,8,0,20,27,22},
+    {"Lantern Gar", 166,2,9,1,31,22,9}, {"Mossback Turtle", 198,2,9,2,13,24,14},
+    {"Wisp Sturgeon", 252,3,11,2,22,28,24}, {"Marsh Wyrm", 330,4,12,2,18,29,21},
+    {"Ash Sardine", 120,0,8,1,27,13,8}, {"Ember Perch", 138,0,8,0,31,19,6},
+    {"Magma Eel", 166,1,9,2,31,9,3}, {"Basalt Crab", 192,1,9,3,18,13,12},
+    {"Cinder Ray", 230,2,10,3,31,15,5}, {"Furnace Grouper", 268,2,11,0,25,9,5},
+    {"Inferno Pike", 342,3,12,1,31,24,7}, {"Caldera Dragonfish", 440,4,14,2,31,11,4},
 };
 
 const unsigned rod_prices[] = {35, 90, 175, 300};

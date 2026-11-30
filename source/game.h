@@ -4,16 +4,19 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { POND, RIVER, BEACH, REEF, ICE, MOON, LOCATION_COUNT };
+enum { POND, RIVER, BEACH, REEF, ICE, MOON, MARSH, CALDERA, LOCATION_COUNT };
 enum { FISH_PER_LOCATION = 8, FISH_COUNT = LOCATION_COUNT * FISH_PER_LOCATION,
+       /* The collection is stored in a uint64_t. Keep this at 64 or fewer. */
        DAY_SECONDS = 600, CLOCK_HZ = 10, DAY_TICKS = DAY_SECONDS * CLOCK_HZ,
        MAX_GEAR = 4, AIM_LIMIT = 26, TILT_LIMIT = 8, CAST_FRAMES = 26,
        HOTSPOT_COUNT = 3, HOTSPOT_RADIUS = 76 };
+typedef char collection_must_fit_uint64[(FISH_COUNT <= 64) ? 1 : -1];
 typedef enum { READY, CASTING, WAITING, BITE, FIGHT, RESULT, TRAVEL, MARKET, JOURNAL } Mode;
 
 typedef struct {
     const char *name;
-    uint8_t value, rarity, strength, shape, r, g, b;
+    uint16_t value;
+    uint8_t rarity, strength, shape, r, g, b;
 } Fish;
 
 typedef struct {

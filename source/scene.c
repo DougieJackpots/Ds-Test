@@ -127,6 +127,17 @@ static void banks(const Game *g, const Location *place)
         } else if (g->location == MOON) {
             round_shape(x,.25f,z,.85f,.38f+(i%3)*.17f,.74f,place->bank);
             round_shape(x+.7f,.12f,z+1.1f,.28f,.2f,.25f,place->accent);
+        } else if (g->location == MARSH) {
+            const uint8_t cypress[] = {8,17,12};
+            beam((Point){x,.05f,z},(Point){x+.10f,1.75f+(i%3)*.13f,z},.12f);
+            round_shape(x+.1f,1.43f+(i%3)*.13f,z,.63f,.78f,.52f,cypress);
+            round_shape(x-.2f,.22f,z+.28f,.36f,.19f,.29f,place->bank);
+        } else if (g->location == CALDERA) {
+            const uint8_t obsidian[] = {8,6,8};
+            peak(x,.03f,z,.91f,1.02f+(i%3)*.43f,obsidian);
+            peak(x+.6f,.06f,z+.42f,.47f,.66f+(i%4)*.19f,place->bank);
+            tint(place->accent,0);
+            beam((Point){x-.4f,.15f,z+.14f},(Point){x+.15f,.19f,z+.14f},.035f);
         } else {
             peak(x,.04f,z,.75f,.7f+(i%3)*.46f,place->accent);
             peak(x+.6f,.08f,z+.44f,.47f,.47f+(i%4)*.19f,place->bank);
@@ -300,6 +311,36 @@ void scene_draw(const Game *g)
             float z = -3.0f + ((i*17)%37)*.12f;
             round_shape(x,.037f,z,.22f,.014f,.20f,lily);
             if (i%3 == 0) round_shape(x,.065f,z,.08f,.067f,.07f,flower);
+        }
+    }
+    if (g->location == MARSH) {
+        const uint8_t reed[] = {17,24,11}, firefly[] = {31,27,10};
+        for (int i = 0; i < 12; ++i) {
+            float x = -5.6f + ((i*17)%39)*.29f;
+            float z = -2.9f + ((i*13)%23)*.12f;
+            beam((Point){x,.03f,z},(Point){x-.04f,.58f+(i%4)*.11f,z},.018f);
+            tint(reed,(i%3)-1);
+            tri((Point){x,.28f,z},(Point){x-.24f,.47f,z+.05f},
+                (Point){x-.04f,.42f,z+.14f});
+            if (i%3 == 0) {
+                tint(firefly,0);
+                round_shape(x+.20f,.55f+(i%2)*.22f,z-.12f,.045f,.045f,.045f,firefly);
+            }
+        }
+    }
+    if (g->location == CALDERA) {
+        const uint8_t lava[] = {31,12,3}, glow[] = {31,22,5};
+        for (int i = 0; i < 7; ++i) {
+            float x = -5.2f + i*1.65f;
+            float z = -2.8f + (i%3)*.32f;
+            tint(lava,0);
+            flat(x,.055f,z,.36f,.075f);
+            tint(glow,0);
+            flat(x+.09f,.061f,z-.015f,.12f,.028f);
+            if (i%2 == 0) {
+                const uint8_t smoke[] = {17,13,13};
+                round_shape(x-.20f,.72f,z,.18f,.30f,.18f,smoke);
+            }
         }
     }
     for (int i = 0; i < 8; ++i) {
