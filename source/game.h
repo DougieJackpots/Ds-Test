@@ -38,8 +38,7 @@ enum {
     DAY_TICKS = DAY_SECONDS * CLOCK_HZ,
     MAX_ROD = 6,
     MAX_BAIT = 4,
-    AIM_LIMIT = 40,
-    TILT_LIMIT = 11,
+    AIM_LIMIT = 26, TILT_LIMIT = 8,
     CAST_FRAMES = 26,
     HOTSPOT_COUNT = 3,
     HOTSPOT_RADIUS = 76

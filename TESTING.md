@@ -26,3 +26,21 @@ Still required on a machine with BlocksDS and Wonderful Toolchain:
    a real 3D rendering check.
 4. Test the two save files on the target emulator/flashcart DLDI filesystem.
 5. Test optional music with actual tracker module files.
+
+
+## Camera regression repair checks
+
+- Restored `AIM_LIMIT` to 26 and `TILT_LIMIT` to 8, matching the original DS
+  camera framing. The expanded 40/11 limits let the player look beyond the
+  designed water and background composition.
+- Restored the rod's yaw compensation from `0.0022` to `0.0044` so it tracks
+  the player's foreground view more closely while looking left/right.
+- The original water, bank, and cloud geometry is otherwise left intact; this
+  avoids redesigning the scene while correcting the camera regression.
+- Host GCC syntax checks passed for `game.c` and `scene.c` with a lightweight
+  libnds graphics stub. Source assertions checked the camera bounds, rod
+  compensation, and corrected Up/Down input.
+
+These checks do not replace an in-emulator or on-hardware visual test. The
+BlocksDS/Wonderful ARM toolchain is not installed here, so no new `.nds` ROM
+has been built in this environment.

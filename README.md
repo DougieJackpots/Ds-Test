@@ -29,7 +29,7 @@ the controls, travel map, Fish Log, and night market.
 - Seven visibly different rod colour styles and five bait levels, with revised
   travel and upgrade prices.
 - A parchment field-notebook Fish Log, scattered Willow Pond lily pads, a wider
-  supported dock, and a larger camera look range.
+  supported dock, and restored camera limits to keep the original pond framing.
 - The previous vertical control correction, optional Maxmod music, and
   two-slot checksummed saving are preserved.
 

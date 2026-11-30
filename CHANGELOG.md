@@ -12,7 +12,11 @@
 - Expanded the rod collection to seven visibly distinct rods and retained five bait levels.
 - Rebalanced destination unlock and equipment prices.
 - Styled the Fish Log as a parchment field notebook.
-- Expanded the dock with underwater support posts and increased the camera look range.
+- Expanded the dock with underwater support posts.
+- Camera regression repair: restored the original look limits (26 degrees
+  horizontal and 8 degrees vertical), which keep the view inside the original
+  scene framing, and restored stronger rod-position compensation so the rod
+  tracks the player's foreground view while turning.
 
 ## Saving and compatibility
 

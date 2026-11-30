@@ -561,8 +561,10 @@ void scene_draw(const Game *g)
     beam((Point){.66f,-1.42f,3.92f},(Point){.66f,.18f,3.92f},.10f);
     beam((Point){3.70f,-1.42f,3.92f},(Point){3.70f,.18f,3.92f},.10f);
 
-    /* The hand/rod base stays over the expanded deck as the player looks around. */
-    float aim_shift = game_aim_x(g) * .0022f;
+    /* The rod is the player's view-anchored foreground object. Compensate
+       for the camera yaw strongly enough that it stays beside the player
+       instead of sliding away while the world turns behind it. */
+    float aim_shift = game_aim_x(g) * .0044f;
     float cast = g->mode == CASTING ? g->age / (float)CAST_FRAMES : 0;
     float flick = 4 * cast * (1-cast);
     Point handle = {2.45f+aim_shift,.28f,3.35f};
