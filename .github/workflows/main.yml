@@ -1,0 +1,28 @@
+name: Build Moonline NDS
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    name: Build Game
+    runs-on: ubuntu-latest
+    container:
+      image: skylyrac/blocksds:slim-v1.13.1
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build with make
+        run: make
+
+      - name: Upload NDS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moonline-nds
+          path: Moonline.nds
+          if-no-files-found: error
